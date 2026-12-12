@@ -372,6 +372,12 @@ class InstallTest(unittest.TestCase):  # B6
                 self.assertEqual((target / existing).read_text(), "mine\n")
                 self.assertFalse((target / "AGENTS.md").exists(), "partial install")
 
+    def test_relative_target_folder(self):
+        target = self.tmp / "relative"
+        target.mkdir()
+        run(["bash", str(INSTALL), "java-gradle", ".", "owner"], cwd=target)
+        self.assertTrue((target / "scripts/verify.sh").exists())
+
     def test_fresh_install_does_not_ship_the_example(self):
         target = self.tmp / "fresh"
         target.mkdir()
