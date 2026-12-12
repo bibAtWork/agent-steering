@@ -1,0 +1,28 @@
+// Applied from build.gradle(.kts). Thresholds live here and nowhere else.
+repositories { mavenCentral() }
+
+spotless {
+    java { googleJavaFormat() }
+}
+
+checkstyle {
+    config = resources.text.fromArchive(
+        configurations.checkstyle.find { it.name.startsWith('checkstyle-') }, 'google_checks.xml')
+    configProperties['org.checkstyle.google.suppressionfilter.config'] =
+        rootProject.file('config/checkstyle/suppressions.xml').absolutePath
+    maxWarnings = 0
+}
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    violationRules { rule { limit { counter = 'LINE'; minimum = 0.80 } } }
+}
+
+// Trivy reads Gradle dependencies from lock files.
+dependencyLocking { lockAllConfigurations() }
+
+dependencies {
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+}
+
+test { useJUnitPlatform() }

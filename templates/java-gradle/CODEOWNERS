@@ -1,0 +1,6 @@
+/config/
+/gradle/quality.gradle
+/build.gradle*
+/src/test/java/architecture/
+/src/test/resources/archunit.properties
+/archunit_store/

@@ -107,3 +107,7 @@ driven cohesion/coupling, DRY, and security carry over, plus a
 requirement to centralize configuration in one file rather than scatter
 it across modules. See the scope note and infrastructure/IaC section
 inside `STEERING.md` for the full reasoning.
+
+## Guardrail templates
+
+Hooks, skills and checks for Claude Code and Kiro that build on `STEERING.md`: see [`templates/README.md`](templates/README.md).

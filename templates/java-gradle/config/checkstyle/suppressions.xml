@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+  <!-- OPEN DECISION: Google style 7.3 requires Javadoc; STEERING.md section 4 prefers self-explaining code. -->
+  <suppress checks="MissingJavadoc.*" files=".*"/>
+</suppressions>
