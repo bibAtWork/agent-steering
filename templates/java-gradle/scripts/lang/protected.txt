@@ -1,5 +1,11 @@
-config/
-gradle/quality\.gradle
-src/test/java/architecture/
-src/test/resources/archunit\.properties
-archunit_store/
+# Java/Gradle guardrail paths, relative to the project root. Format: <level> <path>; "/" at the end = folder.
+#   block: humans only (build quality wiring, wrapper).
+#   ask:   an architect may approve in a Claude Code session after an ADR (Kiro blocks these).
+# The language-independent paths are in scripts/agent-hooks/guard.py.
+block config/
+block gradle/
+block gradlew
+block gradlew.bat
+ask   src/test/java/architecture/
+ask   src/test/resources/archunit.properties
+ask   archunit_store/
