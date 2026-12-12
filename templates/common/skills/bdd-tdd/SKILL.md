@@ -1,16 +1,18 @@
 ---
 name: bdd-tdd
-description: Use when adding or changing behaviour, or fixing a bug, in application code. Test-first workflow with BDD acceptance scenarios and TDD unit cycles. Not for infrastructure code.
+description: Use when adding or changing behaviour, or fixing a bug, in application code. Test-first workflow with approved BDD scenarios and TDD unit cycles. Not for infrastructure code.
 ---
 # BDD and TDD
 
-Test principles (test doubles, DAMP tests): `docs/STEERING.md` section 9.
+Test principles (test doubles, DAMP tests): `docs/STEERING.md` section 9. Feature folder and runner: `docs/language.md`.
 
-1. New user-visible behaviour: write a Given/When/Then scenario in domain language. Confirm it with the user if the behaviour is ambiguous.
-2. Red: write one small failing test. Run it and check that it fails for the expected reason.
-3. Green: write the minimum code to pass.
-4. Refactor with tests green. Keep refactoring separate from behaviour changes.
-5. Repeat until the scenario passes, then run `./scripts/verify.sh`.
+1. Read the approved feature files and the scenarios in `quality/attributes.yaml`. They are the specification, owned by the architect and product owner. Never edit an approved feature; if one looks wrong, stop and ask.
+2. Behaviour without an approved scenario: write it in domain language as a new `.feature` file tagged `@proposed` before `Feature:`. A quality attribute scenario carries its id as a tag, e.g. `@QA-R1`. Tell the user it needs approval; CI rejects `@proposed` on the default branch.
+3. Automate the scenario with step definitions (your test code). Reliability scenarios inject the fault with a fake at the seam (a port), never with real I/O.
+4. Red: write one small failing unit test. Run it and check that it fails for the expected reason.
+5. Green: write the minimum code to pass.
+6. Refactor with tests green. Keep refactoring separate from behaviour changes.
+7. Repeat until the scenario passes, then run `./scripts/verify.sh`.
 
 Bug fix: start with a failing regression test.
 Throwaway spike: allowed without tests if you label it and discard it.
