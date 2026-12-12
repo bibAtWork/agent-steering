@@ -13,13 +13,16 @@ def minimumLineCoverage = threshold('coverage.line.minimum') as BigDecimal
 
 repositories { mavenCentral() }
 
+// Trivy reads Gradle dependencies from lock files. Must come before anything resolves a configuration.
+dependencyLocking { lockAllConfigurations() }
+
 spotless {
     java { googleJavaFormat() }
 }
 
 checkstyle {
     config = resources.text.fromArchiveEntry(
-        configurations.checkstyle.find { it.name.startsWith('checkstyle-') }, 'google_checks.xml')
+        configurations.checkstyle.filter { it.name.startsWith('checkstyle-') }, 'google_checks.xml') // lazy
     configProperties['org.checkstyle.google.suppressionfilter.config'] =
         rootProject.file('config/checkstyle/suppressions.xml').absolutePath
     maxWarnings = 0
@@ -30,9 +33,6 @@ jacocoTestCoverageVerification {
     dependsOn test
     violationRules { rule { limit { counter = 'LINE'; value = 'COVEREDRATIO'; minimum = minimumLineCoverage } } }
 }
-
-// Trivy reads Gradle dependencies from lock files.
-dependencyLocking { lockAllConfigurations() }
 
 dependencies {
     // Gradle 9 no longer puts the JUnit Platform launcher on the test runtime classpath.
