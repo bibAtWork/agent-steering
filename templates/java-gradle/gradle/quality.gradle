@@ -21,6 +21,8 @@ spotless {
 }
 
 checkstyle {
+    // Pinned: Gradle's default Checkstyle pulls in dependencies with known HIGH CVEs, which Trivy rejects.
+    toolVersion = '14.5.0'
     config = resources.text.fromArchiveEntry(
         configurations.checkstyle.filter { it.name.startsWith('checkstyle-') }, 'google_checks.xml') // lazy
     configProperties['org.checkstyle.google.suppressionfilter.config'] =

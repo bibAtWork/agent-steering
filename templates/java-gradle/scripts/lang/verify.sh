@@ -4,6 +4,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 gates=(spotlessCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification)
+# OPEN DECISION: in-code suppressions (google_checks.xml honours @SuppressWarnings("checkstyle:...") and
+# CHECKSTYLE.SUPPRESS comments) would let an agent silence the linter, so they fail the gate. Reviewed
+# exceptions go into the human-owned config/checkstyle/suppressions.xml instead.
+inline=$(grep -rnE 'CHECKSTYLE\.SUPPRESS|SuppressWarnings\("checkstyle:' src 2>/dev/null || true)
+if [ -n "$inline" ]; then
+  printf 'In-code Checkstyle suppressions are not allowed (use config/checkstyle/suppressions.xml):\n%s\n' "$inline" >&2
+  exit 1
+fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 if ! ./gradlew --console=plain qualityGateSelfCheck "${gates[@]}" 2>&1 | tee "$log"; then
