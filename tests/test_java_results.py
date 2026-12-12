@@ -10,12 +10,15 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parents[1] / "templates/java-gradle/scripts/lang/results.py"
 
 LOG_OK = """> Task :qualityGateSelfCheck UP-TO-DATE
+> Task :compileJava
 > Task :spotlessJavaCheck
 > Task :spotlessCheck
 > Task :checkstyleMain
 > Task :checkstyleTest
 > Task :test
 > Task :jacocoTestCoverageVerification
+> Task :spotbugsMain
+> Task :pitest
 BUILD SUCCESSFUL
 """
 
@@ -69,7 +72,8 @@ class JavaResultsTest(unittest.TestCase):
         results = self.run_results()
         self.assertTrue(all(value.startswith("pass") for value in results.values()), results)
         self.assertEqual(set(results), {"FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-MNT-COVERAGE", "FF-MNT-ARCHITECTURE",
-                                        "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"})
+                                        "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE", "FF-MNT-MUTATION", "FF-SEC-SAST",
+                                        "FF-REL-NULLNESS"})
         gherkin = json.loads((self.root / "build/verify/gherkin.json").read_text())
         self.assertEqual(gherkin[0]["tags"], ["@reliability", "@QA-R1"])
         self.assertEqual(gherkin[0]["status"], "PASSED")
@@ -87,6 +91,15 @@ class JavaResultsTest(unittest.TestCase):
         log = LOG_OK.replace("> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification FAILED")
         log += "Rule violated for bundle sample: lines covered ratio is 0.61, but expected minimum is 0.80\n"
         self.assertIn("0.61", self.run_results(log)["FF-MNT-COVERAGE"])
+
+    def test_phase_3_checks(self):  # G4-G6
+        log = LOG_OK.replace("> Task :pitest", "> Task :pitest FAILED").replace(
+            "> Task :spotbugsMain", "> Task :spotbugsMain FAILED").replace("> Task :compileJava", "> Task :compileJava FAILED")
+        log += "Mutation score of 45 is below threshold of 70\n"
+        results = self.run_results(log)
+        self.assertIn("45 is below threshold", results["FF-MNT-MUTATION"])
+        self.assertTrue(results["FF-SEC-SAST"].startswith("fail spotbugsMain failed"))
+        self.assertTrue(results["FF-REL-NULLNESS"].startswith("fail compileJava failed"))
 
     def test_test_task_not_run_fails_test_checks(self):
         results = self.run_results(LOG_OK.replace("> Task :test\n", ""))

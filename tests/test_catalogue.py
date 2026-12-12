@@ -76,7 +76,19 @@ class CatalogueTest(InstalledRepo):
 
     def test_priorities_follow_the_owner_decision(self):
         order = [a["name"] for a in sorted(self.catalogue["attributes"], key=lambda a: a["priority"])]
-        self.assertEqual(order[:2], ["Security", "Maintainability"])
+        self.assertEqual(order[:3], ["Security", "Reliability", "Maintainability"])
+
+    def test_starter_registers_the_phase_3_checks(self):  # G4-G6: every new check serves a QA
+        used = {check for a in self.catalogue["attributes"] for s in a["scenarios"] for check in s["fitness_functions"]}
+        self.assertTrue({"FF-MNT-MUTATION", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-SEC-CODEQL"} <= used)
+        self.assertEqual(used, set(self.checks()))
+
+    def test_ci_only_check_is_shown_but_not_required_locally(self):
+        self.results()
+        (self.repo / "build/verify/results/FF-SEC-CODEQL").unlink(missing_ok=True)
+        result = self.cli("report")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("FF-SEC-CODEQL: runs in CI only", result.stdout)
 
     def test_scenario_with_unknown_check_fails(self):
         self.scenario("QA-S1")["fitness_functions"] = ["FF-DOES-NOT-EXIST"]
@@ -122,25 +134,21 @@ class CatalogueTest(InstalledRepo):
     def test_gherkin_scenario_must_exist(self):
         self.add_reliability_scenario()
         self.save()
-        self.assertFails(self.cli("check"), "QA-R1", "Gherkin")
+        self.assertFails(self.cli("check"), "QA-R2", "Gherkin")
         self.feature("payment.feature", PAYMENT_FEATURE)
         result = self.cli("check")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_unknown_qa_tag_in_a_feature_fails(self):
         self.feature("payment.feature", PAYMENT_FEATURE)
-        self.assertFails(self.cli("check"), "@QA-R1")
+        self.assertFails(self.cli("check"), "@QA-R2")
 
     def add_reliability_scenario(self):
-        self.catalogue["attributes"].append({
-            "id": "REL", "name": "Reliability", "priority": 2, "scenarios": [{
-                "id": "QA-R1", "title": "Payment provider times out", "source": "payment provider",
-                "stimulus": "does not respond", "artifact": "order placement", "environment": "normal operation",
-                "response": "the order is accepted as payment pending", "response_measure": "within 2 s",
-                "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"]}]})
-        for attribute in self.catalogue["attributes"]:
-            if attribute["id"] not in ("SEC", "REL"):
-                attribute["priority"] += 1
+        self.attribute("REL")["scenarios"].append({
+            "id": "QA-R2", "title": "Payment provider times out", "source": "payment provider",
+            "stimulus": "does not respond", "artifact": "order placement", "environment": "normal operation",
+            "response": "the order is accepted as payment pending", "response_measure": "within 2 s",
+            "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"]})
 
     # ------------------------------------------------------------ proposed
 
@@ -182,19 +190,19 @@ class CatalogueTest(InstalledRepo):
         self.save()
         self.feature("payment.feature", PAYMENT_FEATURE)
         passed = [{"name": "Payment provider times out", "uri": "features/payment.feature",
-                   "tags": ["@reliability", "@QA-R1"], "status": "PASSED"}]
+                   "tags": ["@reliability", "@QA-R2"], "status": "PASSED"}]
         self.results(gherkin=passed)
         self.assertEqual(self.cli("report").returncode, 0)
         self.results(gherkin=[dict(passed[0], status="FAILED")])
         result = self.cli("report")
-        self.assertFails(result, "QA-R1")
+        self.assertFails(result, "QA-R2")
         self.assertRegex(result.stdout, r"Reliability\s+FAIL")
 
 
 PAYMENT_FEATURE = """@reliability
 Feature: Placing an order when the payment provider fails
 
-  @QA-R1
+  @QA-R2
   Scenario: Payment provider times out
     Given the payment provider does not respond
     When a customer submits an order
