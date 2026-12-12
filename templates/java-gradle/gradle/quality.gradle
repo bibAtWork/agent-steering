@@ -42,9 +42,18 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+    // Executable BDD: Cucumber on the JUnit Platform suite engine (runner: src/test/java/bdd).
+    testImplementation platform('io.cucumber:cucumber-bom:7.34.9')
+    testImplementation 'io.cucumber:cucumber-java'
+    testImplementation 'io.cucumber:cucumber-junit-platform-engine'
+    testImplementation 'org.junit.platform:junit-platform-suite'
 }
 
-test { useJUnitPlatform() }
+test {
+    useJUnitPlatform()
+    // Cucumber messages feed the per-scenario results (scripts/lang/results.py).
+    outputs.dir(layout.buildDirectory.dir('cucumber'))
+}
 
 // ---------------------------------------------------------------- gate integrity
 // scripts/lang/verify.sh runs this task; it does not exist if build.gradle stops applying this file.
