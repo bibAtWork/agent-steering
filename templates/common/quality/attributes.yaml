@@ -1,0 +1,109 @@
+# Quality attribute catalogue: the architect's single steering input.
+# Architect-owned (CODEOWNERS). Agents may propose a change; Claude Code asks the human, Kiro blocks it.
+# scripts/verify.sh enforces: every attribute has scenarios, every scenario is complete and measurable and
+# names the fitness functions that verify it, every fitness function exists (scripts/checks.txt,
+# scripts/lang/checks.txt), and every registered check serves an attribute. It prints a per-attribute summary.
+#
+# Scenario = SEI quality attribute scenario: source, stimulus, artifact, environment, response,
+# response_measure. {key} in a response measure is read from quality/thresholds.properties.
+# gherkin: true = the scenario is also written as Gherkin, tagged with its id (e.g. @QA-R1), in the features
+# folder (docs/language.md) and must pass; list FF-FUN-ACCEPTANCE, the check that runs it.
+version: 1
+standard: ISO/IEC 25010:2023
+attributes:
+  - id: SEC
+    name: Security
+    priority: 1 # 1 = highest. Decides trade-offs between attributes.
+    scenarios:
+      - id: QA-S1
+        title: No secrets in the repository
+        source: developer or agent
+        stimulus: adds a credential to a file
+        artifact: repository
+        environment: any change, locally and in CI
+        response: the change is rejected
+        response_measure: 0 secrets found by the secret scanner
+        fitness_functions: [FF-SEC-SECRETS]
+      - id: QA-S2
+        title: No known vulnerable dependencies or misconfigurations
+        source: dependency or configuration change
+        stimulus: introduces a known vulnerability or misconfiguration
+        artifact: dependencies (lock files) and infrastructure files
+        environment: any change, locally and in CI
+        response: the change is rejected
+        response_measure: 0 fixable findings of severity {security.trivy.severity}
+        fitness_functions: [FF-SEC-DEPENDENCIES]
+
+  # Reliability ranks second. Add it with its first executable check, for example a scenario written as
+  # Gherkin and run against a fault-injecting fake at the seam (docs/STEERING.md section 9):
+  #  - id: REL
+  #    name: Reliability
+  #    priority: 2
+  #    scenarios:
+  #      - id: QA-R1
+  #        title: Payment provider times out
+  #        source: payment provider
+  #        stimulus: does not respond
+  #        artifact: order placement
+  #        environment: normal operation
+  #        response: the order is accepted as payment pending
+  #        response_measure: within 2 s
+  #        gherkin: true
+  #        fitness_functions: [FF-FUN-ACCEPTANCE]
+
+  - id: MNT
+    name: Maintainability
+    priority: 3
+    scenarios:
+      - id: QA-M1
+        title: Code follows one style
+        source: developer or agent
+        stimulus: changes code
+        artifact: source code
+        environment: any change
+        response: formatting and lint differences are rejected
+        response_measure: 0 formatter differences and 0 linter warnings
+        fitness_functions: [FF-MNT-FORMAT, FF-MNT-STYLE]
+      - id: QA-M2
+        title: Modules stay decoupled
+        source: developer or agent
+        stimulus: adds a dependency between packages or layers
+        artifact: module structure
+        environment: any change
+        response: changes that break an architecture rule are rejected
+        response_measure: 0 architecture rule violations
+        fitness_functions: [FF-MNT-ARCHITECTURE]
+      - id: QA-M3
+        title: All code is covered by tests
+        source: developer or agent
+        stimulus: adds or changes code
+        artifact: all code, not only new or changed code
+        environment: any change
+        response: under-tested code is rejected
+        response_measure: line coverage >= {coverage.line.minimum}
+        fitness_functions: [FF-MNT-COVERAGE]
+
+  # OPEN DECISION: the owner ranked security, reliability, maintainability. Functional suitability (the
+  # tests and approved acceptance scenarios) is ranked after them until the architect decides.
+  - id: FUN
+    name: Functional suitability
+    priority: 4
+    scenarios:
+      - id: QA-F1
+        title: Specified behaviour works
+        source: developer or agent
+        stimulus: changes behaviour
+        artifact: application code
+        environment: any change
+        response: changes that break a test are rejected
+        response_measure: 0 failing tests
+        fitness_functions: [FF-FUN-TESTS]
+      - id: QA-F2
+        title: Approved acceptance scenarios pass
+        source: developer or agent
+        stimulus: changes behaviour
+        artifact: features approved by the architect or product owner
+        environment: any change
+        response: changes that break an acceptance scenario are rejected
+        response_measure: 0 failing Gherkin scenarios
+        fitness_functions: [FF-FUN-ACCEPTANCE]
