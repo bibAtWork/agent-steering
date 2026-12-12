@@ -26,11 +26,14 @@ if [ -d "$template/example/architect" ]; then
   (cd "$template/example/architect" && tar cf - .) | tar xf -
 fi
 # Maven Central rate-limits CI runners (HTTP 429): retry resolution with backoff.
-for attempt in 1 2 3 4; do
+# Gradle's own HTTP retries, for this sample only.
+printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=8 \
+  systemProp.org.gradle.internal.repository.initial.backoff=2000 >>gradle.properties
+for attempt in 1 2 3 4 5; do
   ./gradlew -q dependencies --write-locks >/dev/null && break
-  [ "$attempt" -lt 4 ] || exit 1
-  echo "dependency resolution failed, retrying in $((attempt * 30)) s" >&2
-  sleep $((attempt * 30))
+  [ "$attempt" -lt 5 ] || exit 1
+  echo "dependency resolution failed, retrying in $((attempt * 60)) s" >&2
+  sleep $((attempt * 60))
 done
 git add -A
 git -c user.name=ci -c user.email=ci@example.invalid commit -qm "sample: install guardrails"

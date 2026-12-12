@@ -25,7 +25,10 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with: { gradle-version: 9.9.4 }
+        with:
+          gradle-version: 9.9.4
+          # Write the dependency cache on branches too: Maven Central rate-limits runners (HTTP 429).
+          cache-read-only: false
       - name: Install Trivy (pinned release, checksum-verified)
         env:
           TRIVY_VERSION: 0.77.0
