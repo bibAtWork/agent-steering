@@ -18,7 +18,7 @@ spotless {
 }
 
 checkstyle {
-    config = resources.text.fromArchive(
+    config = resources.text.fromArchiveEntry(
         configurations.checkstyle.find { it.name.startsWith('checkstyle-') }, 'google_checks.xml')
     configProperties['org.checkstyle.google.suppressionfilter.config'] =
         rootProject.file('config/checkstyle/suppressions.xml').absolutePath
