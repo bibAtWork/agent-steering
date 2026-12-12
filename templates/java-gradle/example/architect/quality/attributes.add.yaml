@@ -1,0 +1,17 @@
+# The architect's additions to the starter catalogue for the sample project. tests/sample/run.sh merges them
+# into quality/attributes.yaml after install, the way an architect would edit the catalogue.
+attributes:
+  - id: REL
+    name: Reliability
+    priority: 2
+    scenarios:
+      - id: QA-R1
+        title: Payment provider times out
+        source: payment provider
+        stimulus: does not respond
+        artifact: order placement (PlaceOrder)
+        environment: normal operation
+        response: the order is accepted as payment pending
+        response_measure: within 2 s
+        gherkin: true
+        fitness_functions: [FF-FUN-ACCEPTANCE]
