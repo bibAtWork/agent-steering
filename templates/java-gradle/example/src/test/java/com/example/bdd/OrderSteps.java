@@ -38,7 +38,7 @@ public class OrderSteps {
   }
 
   @When("a customer submits an order")
-  public void aCustomerSubmitsAnOrder() {
+  public void customerSubmitsAnOrder() {
     long start = System.nanoTime();
     order = new PlaceOrder(provider, PAYMENT_TIMEOUT, executor).submit("o-1");
     elapsed = Duration.ofNanos(System.nanoTime() - start);
