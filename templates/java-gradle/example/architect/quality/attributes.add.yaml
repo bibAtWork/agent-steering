@@ -5,7 +5,7 @@ attributes:
     name: Reliability
     priority: 2
     scenarios:
-      - id: QA-R1
+      - id: QA-R2
         title: Payment provider times out
         source: payment provider
         stimulus: does not respond

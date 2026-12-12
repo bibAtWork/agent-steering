@@ -20,6 +20,15 @@ TASK_CHECKS = {
     "FF-MNT-FORMAT": ["spotlessCheck"],
     "FF-MNT-STYLE": ["checkstyleMain", "checkstyleTest"],
     "FF-MNT-COVERAGE": ["jacocoTestCoverageVerification"],
+    "FF-MNT-MUTATION": ["pitest"],
+    "FF-REL-NULLNESS": ["compileJava"],
+    "FF-SEC-SAST": ["spotbugsMain"],
+}
+FAILURE_DETAIL = {
+    "jacocoTestCoverageVerification": r"Rule violated for .*",
+    "pitest": r"Mutation score of .*",
+    "compileJava": r"\[NullAway\].*",
+    "spotbugsMain": r"\d+ SpotBugs violations? (were|was) found.*",
 }
 TASK_LINE = re.compile(r"^> Task :(\S+)(?: (.+))?$")
 STATUS_RANK = ["PASSED", "SKIPPED", "PENDING", "UNDEFINED", "AMBIGUOUS", "UNKNOWN", "FAILED"]
@@ -45,7 +54,7 @@ def task_result(tasks, outcomes, log):
         if outcome is None:
             return f"fail {task} did not run"
         if outcome in ("FAILED", "SKIPPED"):
-            detail = re.search(r"Rule violated for .*", log) if task.startswith("jacoco") else None
+            detail = re.search(FAILURE_DETAIL[task], log) if task in FAILURE_DETAIL else None
             return f"fail {task} {outcome.lower()}" + (f": {detail.group(0)}" if detail else "")
     return "pass"
 
