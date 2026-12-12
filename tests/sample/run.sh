@@ -25,7 +25,13 @@ if [ -d "$template/example/architect" ]; then
   echo "== architect-approved files (catalogue, features)"
   (cd "$template/example/architect" && tar cf - .) | tar xf -
 fi
-./gradlew -q dependencies --write-locks >/dev/null
+# Maven Central rate-limits CI runners (HTTP 429): retry resolution with backoff.
+for attempt in 1 2 3 4; do
+  ./gradlew -q dependencies --write-locks >/dev/null && break
+  [ "$attempt" -lt 4 ] || exit 1
+  echo "dependency resolution failed, retrying in $((attempt * 30)) s" >&2
+  sleep $((attempt * 30))
+done
 git add -A
 git -c user.name=ci -c user.email=ci@example.invalid commit -qm "sample: install guardrails"
 
