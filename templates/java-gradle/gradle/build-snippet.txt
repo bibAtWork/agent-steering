@@ -4,6 +4,9 @@ plugins {
     id 'checkstyle'
     id 'jacoco'
     id 'com.diffplug.spotless' version '8.12.0'
+    id 'info.solidsoft.pitest' version '1.19.0'
+    id 'net.ltgt.errorprone' version '5.2.0'
+    id 'com.github.spotbugs' version '6.5.15'
 }
 group = 'com.example' // your base package
 apply from: 'gradle/quality.gradle'

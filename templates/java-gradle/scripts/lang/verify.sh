@@ -5,13 +5,13 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build/verify/results
-gates=(spotlessCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification)
+gates=(compileJava spotlessCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification spotbugsMain pitest)
 # OPEN DECISION: in-code suppressions (google_checks.xml honours @SuppressWarnings("checkstyle:...") and
 # CHECKSTYLE.SUPPRESS comments) would let an agent silence the linter, so they fail the gate. Reviewed
 # exceptions go into the human-owned config/checkstyle/suppressions.xml instead.
-inline=$(grep -rnE 'CHECKSTYLE\.SUPPRESS|SuppressWarnings\("checkstyle:' src 2>/dev/null || true)
+inline=$(grep -rnE 'CHECKSTYLE\.SUPPRESS|SuppressWarnings\("checkstyle:|SuppressFBWarnings' src 2>/dev/null || true)
 if [ -n "$inline" ]; then
-  printf 'In-code Checkstyle suppressions are not allowed (use config/checkstyle/suppressions.xml):\n%s\n' "$inline" >&2
+  printf 'In-code suppressions are not allowed (use config/checkstyle/suppressions.xml or config/spotbugs/exclude.xml):\n%s\n' "$inline" >&2
   exit 1
 fi
 log=$(mktemp)
