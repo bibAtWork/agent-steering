@@ -1,6 +1,10 @@
 /config/
-/gradle/quality.gradle
+/gradle/
+/gradlew
+/gradlew.bat
 /build.gradle*
+/settings.gradle*
+/gradle.properties
 /src/test/java/architecture/
 /src/test/resources/archunit.properties
 /archunit_store/
