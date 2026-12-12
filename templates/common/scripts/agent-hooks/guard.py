@@ -5,8 +5,10 @@ Usage: guard.py write|shell [--can-ask] < hook-payload.json
   exit 2            block; stderr goes to the agent
   exit 0, no output allow
   exit 0, JSON      only with --can-ask (Claude Code): permissionDecision "ask" for files an
-                    architect may approve in the session (architecture rules, thresholds)
+                    architect may approve in the session (architecture rules, catalogue, thresholds)
 Kiro has no "ask" decision for PreToolUse hooks, so there the same files are blocked.
+Approved Gherkin features are "ask" too; an agent may only add new feature files tagged @proposed
+at feature level, and edit those without removing the tag.
 
 Paths are matched from the project root, case-insensitively (macOS and Windows file systems).
 Best effort only: a shell can always be tricked (a script file, a variable, an unknown tool).
@@ -22,8 +24,8 @@ import sys
 
 from hook_input import ROOT, absolute, paths_in, read_event, working_dir
 
-BLOCK, ASK = "block", "ask"
-SEVERITY = {None: 0, ASK: 1, BLOCK: 2}
+BLOCK, ASK, FEATURE = "block", "ask", "feature"
+SEVERITY = {None: 0, FEATURE: 1, ASK: 1, BLOCK: 2}
 LANGUAGE_RULES = os.path.join(ROOT, "scripts", "lang", "protected.txt")
 # Project-relative paths. A trailing "/" covers the whole folder.
 COMMON_RULES = [(BLOCK, path) for path in (
@@ -55,6 +57,7 @@ class Finding:
         self.level, self.reason = None, ""
 
     def add(self, level, reason):
+        level = ASK if level == FEATURE else level
         if SEVERITY[level] > SEVERITY[self.level]:
             self.level, self.reason = level, reason
 
@@ -74,8 +77,8 @@ def load_rules():
         if not line:
             continue
         parts = line.split()
-        if len(parts) != 2 or parts[0] not in (BLOCK, ASK):
-            raise GuardError(f"scripts/lang/protected.txt line {number}: expected '<block|ask> <path>'.")
+        if len(parts) != 2 or parts[0] not in (BLOCK, ASK, FEATURE):
+            raise GuardError(f"scripts/lang/protected.txt line {number}: expected '<block|ask|feature> <path>'.")
         rules.append((parts[0], parts[1]))
     return [(level, path.casefold()) for level, path in rules]
 
@@ -482,6 +485,48 @@ class ShellCheck:
 
 # ---------------------------------------------------------------- entry point
 
+def is_proposed(text):
+    """True if the tags before 'Feature:' include @proposed."""
+    tags = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("Feature:"):
+            return "@proposed" in tags
+        if line.startswith("@"):
+            tags += line.split()
+    return False
+
+
+def strings(tool_input, *keys):
+    found = []
+    for key, value in tool_input.items():
+        if key in keys and isinstance(value, str):
+            found.append(value)
+        elif isinstance(value, list):
+            found += [s for item in value if isinstance(item, dict) for s in strings(item, *keys)]
+    return found
+
+
+def feature_write_level(path, tool_input):
+    """None if an agent may make this write to a feature file, else ASK."""
+    if not path.endswith(".feature"):
+        return ASK
+    content = strings(tool_input, "content", "file_text")
+    removed = strings(tool_input, "old_string", "old_str")
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                current = handle.read()
+        except OSError:
+            return ASK
+        if not is_proposed(current):
+            return ASK
+        if any(not is_proposed(text) for text in content) or any("@proposed" in text for text in removed):
+            return ASK
+        return None
+    return None if content and all(is_proposed(text) for text in content) else ASK
+
+
 def check_write(event, rules, finding):
     cwd = working_dir(event)
     paths = list(paths_in(event["tool_input"]))
@@ -489,8 +534,13 @@ def check_write(event, rules, finding):
         finding.add(BLOCK, "guard found no file path in a write call.")
     for path in paths:
         level = path_level(path, cwd, rules)
-        if level:
-            finding.add(level, f"{os.path.relpath(absolute(path, cwd), ROOT)} is a guardrail file.")
+        shown = os.path.relpath(absolute(path, cwd), ROOT)
+        if level == FEATURE:
+            if feature_write_level(os.path.realpath(absolute(path, cwd)), event["tool_input"]):
+                finding.add(ASK, f"{shown} is an approved feature. Agents may only add or edit feature files "
+                                 "tagged @proposed (before 'Feature:') and must not remove that tag.")
+        elif level:
+            finding.add(level, f"{shown} is a guardrail file.")
 
 
 def check_shell(event, rules, finding):
