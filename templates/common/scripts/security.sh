@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# Language-independent security checks. Severity thresholds live here only.
+# Language-independent security checks. Severities come from quality/thresholds.properties.
+# Security ranks first, so a missing scanner fails. SKIP_SECURITY=1 is a human-only local opt-out;
+# the agent guard blocks it, and CI ignores it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if command -v trivy >/dev/null; then
-  trivy fs --scanners secret --exit-code 1 --skip-dirs build,target,node_modules .
-  trivy fs --scanners vuln,misconfig --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --skip-dirs build,target,node_modules .
-elif [ -n "${CI:-}" ]; then
-  echo "trivy is required in CI" >&2; exit 1
-else
-  echo "WARNING: trivy not installed, security checks skipped" >&2
+severity=$(sed -n 's/^security\.trivy\.severity=//p' quality/thresholds.properties 2>/dev/null | tail -n 1)
+[ -n "$severity" ] || { echo "security.trivy.severity missing in quality/thresholds.properties" >&2; exit 1; }
+if ! command -v trivy >/dev/null; then
+  if [ -z "${CI:-}" ] && [ "${SKIP_SECURITY:-}" = 1 ]; then
+    echo "WARNING: SKIP_SECURITY=1 (human opt-out): security checks skipped locally. CI still runs them." >&2
+    exit 0
+  fi
+  echo "trivy is not installed, so the security checks (rank 1) cannot run." >&2
+  echo "Install a pinned Trivy release (see docs/language.md), or, as a human, set SKIP_SECURITY=1 for a local run." >&2
+  exit 1
 fi
+skip=build,target,node_modules,.gradle
+trivy fs --quiet --scanners secret --exit-code 1 --skip-dirs "$skip" .
+trivy fs --quiet --scanners vuln,misconfig --severity "$severity" --ignore-unfixed --exit-code 1 --skip-dirs "$skip" .
