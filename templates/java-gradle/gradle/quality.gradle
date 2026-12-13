@@ -33,7 +33,11 @@ def googleJavaFormatJvmArgs = ['api', 'code', 'file', 'parser', 'tree', 'util'].
     "--add-exports=jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED".toString()
 }
 configurations { googleJavaFormat }
-dependencies { googleJavaFormat "com.google.googlejavaformat:google-java-format:$googleJavaFormatVersion" }
+dependencies {
+    googleJavaFormat "com.google.googlejavaformat:google-java-format:$googleJavaFormatVersion"
+    // google-java-format 1.37.0 brings Guava 33.6.0-jre (CVE-2026-102554, HIGH; Trivy reads the lock file).
+    constraints { googleJavaFormat 'com.google.guava:guava:33.8.0-jre' }
+}
 def javaSourceFiles = fileTree('src') { include '**/*.java' }
 // With no Java file yet, google-java-format only prints its version (it would wait for stdin otherwise).
 def formatArguments = { List mode, Collection files ->
