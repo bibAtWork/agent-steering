@@ -27,11 +27,11 @@ if [ -d "$template/example/architect" ]; then
 fi
 # Maven Central rate-limits CI runners (HTTP 429): retry resolution with backoff.
 # Gradle's own HTTP retries, for this sample only.
-printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=8 \
+printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=4 \
   systemProp.org.gradle.internal.repository.initial.backoff=2000 >>gradle.properties
-for attempt in 1 2 3 4 5; do
+for attempt in 1 2 3; do
   ./gradlew -q dependencies --write-locks >/dev/null && break
-  [ "$attempt" -lt 5 ] || exit 1
+  [ "$attempt" -lt 3 ] || exit 1
   echo "dependency resolution failed, retrying in $((attempt * 60)) s" >&2
   sleep $((attempt * 60))
 done

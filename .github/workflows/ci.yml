@@ -29,6 +29,8 @@ jobs:
           gradle-version: 9.9.4
           # Write the dependency cache on branches too: Maven Central rate-limits runners (HTTP 429).
           cache-read-only: false
+      - name: Resolve from a Maven Central mirror (CI only, see tests/sample/mirror.init.gradle)
+        run: mkdir -p ~/.gradle/init.d && cp tests/sample/mirror.init.gradle ~/.gradle/init.d/
       - name: Install Trivy (pinned release, checksum-verified)
         env:
           TRIVY_VERSION: 0.77.0
