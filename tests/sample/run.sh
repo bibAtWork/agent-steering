@@ -108,4 +108,19 @@ fi
 grep -q 'asserts nothing' "$work/vacuous.log" build/test-results/test/*.xml || { cat "$work/vacuous.log" >&2; exit 1; }
 rm "$vacuous"
 echo "detected: empty Then step"
+echo "== a developer-only file changed outside a signed commit must fail (FF-SEC-GUARDRAILS)"
+printf '\nexit 0\n' >>scripts/security.sh
+if python3 scripts/agent-hooks/integrity.py >"$work/integrity.log" 2>&1; then
+  echo "NOT DETECTED: uncommitted change to scripts/security.sh" >&2
+  exit 1
+fi
+git -c user.name=agent -c user.email=agent@example.invalid -c commit.gpgsign=false commit -qam "agent: skip security"
+git branch -f base HEAD~1
+if GUARDRAIL_BASE=base python3 scripts/agent-hooks/integrity.py >"$work/integrity.log" 2>&1; then
+  echo "NOT DETECTED: unsigned commit to scripts/security.sh" >&2
+  exit 1
+fi
+grep -q 'not signed by the developer' "$work/integrity.log" || { cat "$work/integrity.log" >&2; exit 1; }
+git reset -q --hard base
+echo "detected: change to a developer-only file without the developer's signature"
 echo "== sample passed"
