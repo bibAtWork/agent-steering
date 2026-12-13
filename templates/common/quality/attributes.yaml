@@ -40,7 +40,7 @@ attributes:
         artifact: production code
         environment: any change; CodeQL on pull requests and the default branch
         response: the change is rejected
-        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 open CodeQL alerts
+        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 CodeQL alerts with security severity >= {codeql.min.security.severity}
         fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
 
       # Runtime scenario: how the product behaves under attack. Write it as Gherkin tagged @QA-S9 and

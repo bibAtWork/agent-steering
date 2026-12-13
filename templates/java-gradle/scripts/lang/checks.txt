@@ -8,4 +8,4 @@ FF-FUN-ACCEPTANCE   verify  Cucumber scenarios in src/test/resources/features
 FF-MNT-MUTATION     verify  uses=mutation.score.minimum PIT mutation testing of the unit tests (pitest)
 FF-REL-NULLNESS     verify  Error Prone with NullAway on production code (compileJava)
 FF-SEC-SAST         verify  uses=sast.min.confidence SpotBugs with FindSecBugs on production code (spotbugsMain)
-FF-SEC-CODEQL       ci      CodeQL code scanning (job codeql in .github/workflows/verify.yml)
+FF-SEC-CODEQL       ci      uses=codeql.min.security.severity CodeQL code scanning; the codeql job in .github/workflows/verify.yml fails on alerts at or above the severity

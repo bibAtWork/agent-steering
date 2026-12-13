@@ -14,7 +14,7 @@ Then:
 3. As the architect, adapt `quality/attributes.yaml` (attributes, priorities, scenarios) and `quality/thresholds.properties`.
 4. Install Python 3 with PyYAML, and Trivy (the release pinned in `.github/workflows/verify.yml`). Without it `verify.sh` fails; a human may set `SKIP_SECURITY=1` for a local run, CI ignores it.
 5. Run `./gradlew dependencies --write-locks`, then `./scripts/verify.sh`.
-6. In GitHub, require the `verify` check and code owner review, protect the default branch, and make CodeQL alerts blocking (code scanning merge protection).
+6. In GitHub, require the `verify` and `codeql` checks and code owner review, and protect the default branch. The `codeql` job fails on alerts at or above `codeql.min.security.severity`.
 
 ## Steering through quality attributes
 The architect steers through one file, `quality/attributes.yaml`: each quality attribute has its ISO/IEC 25010 name, a priority and scenarios (source, stimulus, artifact, environment, response, measurable response measure), each naming the fitness functions (check ids) that verify it. `scripts/verify.sh` fails if a scenario has no check or a registered check serves no scenario, runs every check, and prints a pass/fail summary per attribute, by priority.
