@@ -2,6 +2,8 @@
 <!DOCTYPE suppressions PUBLIC "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
     "https://checkstyle.org/dtds/suppressions_1_2.dtd">
 <suppressions>
-  <!-- OPEN DECISION: Google style 7.3 requires Javadoc; STEERING.md section 4 prefers self-explaining code. -->
-  <suppress checks="MissingJavadoc.*" files=".*"/>
+  <!-- Owner decision: Javadoc on the public API only (Google style 7.3, as scoped by google_checks.xml:
+       public methods and constructors, public and protected types). Internals and tests
+       stay self-explaining (STEERING.md section 4). -->
+  <suppress checks="MissingJavadoc.*" files="[\\/]src[\\/]test[\\/]"/>
 </suppressions>

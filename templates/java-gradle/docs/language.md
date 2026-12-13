@@ -1,12 +1,12 @@
 # Java (Gradle)
-- Style: Google Java Style Guide, enforced by google-java-format (Spotless) and Checkstyle.
+- Style: Google Java Style Guide, enforced by google-java-format (Spotless) and Checkstyle. Javadoc is required on the public API of production code only (public methods and constructors, public and protected types); internals and tests stay self-explaining.
 - Tests: JUnit 5 (Jupiter) on the JUnit Platform. Architecture tests: `src/test/java/architecture/` (ArchUnit).
 - BDD: Cucumber-JVM on the JUnit Platform suite engine. Approved features: `src/test/resources/features/` (protected). Runner: `src/test/java/bdd/RunCucumberTest.java` (human-only). Step definitions: in `<base package>.bdd` (the runner's glue package), code-owned by the architect; every `@Then` method must call an assertion (`src/test/java/architecture/StepDefinitionTest.java`).
-- Thresholds: `quality/thresholds.properties`. Coverage applies to all code, not only new or changed code.
+- Thresholds: `quality/thresholds.properties`. Coverage applies to all code, not only new or changed code. Harness-wide limits for Java: `scripts/lang/policy.txt` (see the `fitness-functions` skill).
 - Reliability: Error Prone with NullAway checks production code (`group` = base package) at compile time. Mark values that may be null with `org.jspecify.annotations.Nullable`.
 - Security: SpotBugs with FindSecBugs on production code (reviewed exclusions only in `config/spotbugs/exclude.xml`); CodeQL runs in CI and fails on alerts at or above `codeql.min.security.severity`.
 - Test quality: PIT mutation testing of the unit tests (`pitest`). Locally `verify.sh` mutates only the production classes changed since the session base, so the Stop hook stays within its time limit; CI mutates every class.
 - Architecture: ArchUnit rules for package cycles and the DDD onion layering (domain, application, adapters).
-- Gate wiring: `gradle/quality.gradle`. It fails the build if `build.gradle` disables or weakens a gate (disabled task, `ignoreFailures`, warnings allowed, test excludes or filters, coverage rule or classes removed). In-code suppressions (Checkstyle comments and annotations, `@SuppressFBWarnings`) fail too, and Error Prone ignores `@SuppressWarnings`.
+- Gate wiring: `gradle/quality.gradle`. It fails the build if `build.gradle` disables or weakens a gate (disabled task, `ignoreFailures`, warnings allowed, test excludes or filters, coverage rule or classes removed). In-code suppressions (`// CHECKSTYLE.SUPPRESS: <check>`, `@SuppressWarnings("checkstyle:..." / "NullAway" / Error Prone check)`, `@SuppressFBWarnings`) are allowed for a single site only with a reason: a `// Reason: <why>` comment on the same line or directly above, or `justification = "..."` for `@SuppressFBWarnings` (`scripts/lang/suppressions.py`). Switching a check off for the whole build is rejected. Error Prone warnings are reported; its errors and NullAway fail the build.
 - Checks and their ids: `scripts/lang/checks.txt`; results come from `scripts/lang/results.py`.
 - Tools: JDK 21, Python 3 with PyYAML, and Trivy (the release pinned in `.github/workflows/verify.yml`).

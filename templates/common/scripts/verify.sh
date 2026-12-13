@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 diff -r .claude/skills .kiro/skills >/dev/null || { echo "skills differ between .claude and .kiro" >&2; exit 1; }
-python3 scripts/quality/catalogue.py check || { echo "quality/attributes.yaml is inconsistent, see above" >&2; exit 1; }
+python3 scripts/quality/catalogue.py check || { echo "quality/attributes.yaml or quality/thresholds.properties is inconsistent, see above" >&2; exit 1; }
 rm -rf build/verify && mkdir -p build/verify/results
 status=0
 ./scripts/security.sh || status=1

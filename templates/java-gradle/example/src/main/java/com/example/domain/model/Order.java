@@ -7,14 +7,17 @@ public final class Order {
   private final String id;
   private OrderStatus status = OrderStatus.NEW;
 
+  /** Creates a new order with the given id. */
   public Order(String id) {
     this.id = Objects.requireNonNull(id, "id");
   }
 
+  /** The order's id. */
   public String id() {
     return id;
   }
 
+  /** The current status in the order's lifecycle. */
   public OrderStatus status() {
     return status;
   }

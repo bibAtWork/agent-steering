@@ -6,14 +6,9 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build/verify/results
 gates=(compileJava spotlessCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification spotbugsMain pitest)
-# OPEN DECISION: in-code suppressions (google_checks.xml honours @SuppressWarnings("checkstyle:...") and
-# CHECKSTYLE.SUPPRESS comments) would let an agent silence the linter, so they fail the gate. Reviewed
-# exceptions go into the human-owned config/checkstyle/suppressions.xml instead.
-inline=$(grep -rnE 'CHECKSTYLE\.SUPPRESS|SuppressWarnings\("checkstyle:|SuppressFBWarnings' src 2>/dev/null || true)
-if [ -n "$inline" ]; then
-  printf 'In-code suppressions are not allowed (use config/checkstyle/suppressions.xml or config/spotbugs/exclude.xml):\n%s\n' "$inline" >&2
-  exit 1
-fi
+# In-code suppressions (Checkstyle, Error Prone/NullAway, SpotBugs) are allowed only with a written reason;
+# disabling a whole check stays forbidden (gate self-check). See scripts/lang/suppressions.py.
+python3 scripts/lang/suppressions.py || exit 1
 # Mutation testing (N6): locally only the production classes changed since the session base
 # (VERIFY_BASE from the Stop hook, else the upstream merge-base), so the Stop hook stays within its time
 # limit; CI always mutates every class.

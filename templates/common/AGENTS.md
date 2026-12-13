@@ -9,7 +9,7 @@
 - Quality attributes, their priority, scenarios and checks: `quality/attributes.yaml`. A lower priority number wins a trade-off and overrides the cohesion/coupling tiebreaker in STEERING.md.
 - Behaviour changes are test-first (skill `bdd-tdd`). Approved feature files are the specification: never change them; propose new ones tagged `@proposed`.
 - Changes to modules, layers, dependencies or interfaces: skill `architecture-as-code`.
-- Adding or changing a quality check or threshold: skill `fitness-functions`.
+- Adding or changing a quality check or threshold: skill `fitness-functions`. Harness-wide thresholds are decided; project-specific ones only the project's architect decides.
 - Design principles are in `docs/STEERING.md`. Read the relevant section when designing or refactoring.
 
 ## Guardrail files
@@ -22,7 +22,7 @@
 - Set `SKIP_SECURITY`. It is a human-only opt-out.
 
 ## Done means
-`./scripts/verify.sh` passes (it prints a summary per quality attribute) and you state what you changed, which `@proposed` scenarios need approval, and what you did not verify.
+`./scripts/verify.sh` passes (it prints a summary per quality attribute) and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
 
 ## Conflicts
 If two sources disagree (style guide, STEERING.md, existing code, a request), ask. Do not pick one yourself.
