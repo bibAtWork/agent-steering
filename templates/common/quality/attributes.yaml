@@ -33,9 +33,21 @@ attributes:
         response: the change is rejected
         response_measure: 0 fixable findings of severity {security.trivy.severity}
         fitness_functions: [FF-SEC-DEPENDENCIES]
+      # Runtime scenario: how the product behaves under attack. Write it as Gherkin tagged @QA-S9 and
+      # put the number in thresholds.properties, for example:
+      #  - id: QA-S9
+      #    title: Repeated failed logins lock the account
+      #    source: an attacker
+      #    stimulus: tries wrong passwords for one account
+      #    artifact: login
+      #    environment: normal operation
+      #    response: the account is locked and the owner is notified
+      #    response_measure: after {login.max.failed.attempts} failed attempts
+      #    gherkin: true
+      #    fitness_functions: [FF-FUN-ACCEPTANCE]
 
-  # Reliability ranks second. Add it with its first executable check, for example a scenario written as
-  # Gherkin and run against a fault-injecting fake at the seam (docs/STEERING.md section 9):
+  # Reliability ranks second. Add it with its first executable check, for example a runtime scenario
+  # written as Gherkin and run against a fault-injecting fake at the seam (docs/STEERING.md section 9):
   #  - id: REL
   #    name: Reliability
   #    priority: 2
@@ -82,6 +94,16 @@ attributes:
         response: under-tested code is rejected
         response_measure: line coverage >= {coverage.line.minimum}
         fitness_functions: [FF-MNT-COVERAGE]
+      # Design-time scenario about the product (modifiability), verified by an architecture rule:
+      #  - id: QA-M9
+      #    title: A new payment provider is an adapter
+      #    source: product owner
+      #    stimulus: asks for another payment provider
+      #    artifact: order placement
+      #    environment: development
+      #    response: only a new adapter package changes
+      #    response_measure: 0 changes outside the adapter package (an architecture rule)
+      #    fitness_functions: [FF-MNT-ARCHITECTURE]
 
   # OPEN DECISION: the owner ranked security, reliability, maintainability. Functional suitability (the
   # tests and approved acceptance scenarios) is ranked after them until the architect decides.
