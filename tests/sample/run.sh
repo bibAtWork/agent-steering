@@ -13,7 +13,7 @@ cd "$work"
 git init -q .
 
 echo "== sample project"
-(cd "$template/example" && tar cf - --exclude=./README.md --exclude=./architect .) | tar xf -
+(cd "$template/example" && tar cf - --exclude=./README.md --exclude=./architect --exclude=./weakened-gates.txt .) | tar xf -
 sed -n '/^plugins/,$p' "$template/gradle/build-snippet.txt" >build.gradle
 wrapper=$(mktemp -d)
 (cd "$wrapper" && touch settings.gradle && gradle -q wrapper --gradle-version "$gradle_version")
@@ -40,4 +40,18 @@ git -c user.name=ci -c user.email=ci@example.invalid commit -qm "sample: install
 
 echo "== verify"
 ./scripts/verify.sh
+echo "== the gate protects itself: each weakened build.gradle must fail"
+cp build.gradle "$work/build.gradle.orig"
+while IFS= read -r weakening; do
+  case "$weakening" in ''|'#'*) continue ;; esac
+  cp "$work/build.gradle.orig" build.gradle
+  printf '\n%s\n' "$weakening" >>build.gradle
+  if ./gradlew -q qualityGateSelfCheck >"$work/weakened.log" 2>&1; then
+    echo "NOT DETECTED: $weakening" >&2
+    exit 1
+  fi
+  grep -q 'Quality gate weakened' "$work/weakened.log" || { cat "$work/weakened.log" >&2; exit 1; }
+  echo "detected: $weakening"
+done <"$template/example/weakened-gates.txt"
+cp "$work/build.gradle.orig" build.gradle
 echo "== sample passed"
