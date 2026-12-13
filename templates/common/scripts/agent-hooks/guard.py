@@ -236,6 +236,17 @@ def strip_heredocs(command):
     return "\n".join(kept), bodies
 
 
+TOPLEVEL = re.compile(r"^\s*git\s+rev-parse\s+--show-toplevel\s*$")
+
+
+def known_folder(inner):
+    """A command substitution the guard can resolve: $(pwd), and $(git rev-parse --show-toplevel), which
+    agents use to reach the project root."""
+    if inner.strip() == "pwd":
+        return "$PWD"
+    return "$CLAUDE_PROJECT_DIR" if TOPLEVEL.match(inner) else "$SUBSTITUTION"
+
+
 def scan(text):
     """Quote-aware pass: unquoted newlines become ';', comments are dropped,
     command substitutions are collected and replaced by a variable."""
@@ -258,7 +269,7 @@ def scan(text):
                 end += 1
             inner = text[i + 2:end - 1]
             subs.append(inner)
-            out.append("$PWD" if inner.strip() == "pwd" else "$SUBSTITUTION")
+            out.append(known_folder(inner))
             i = end
             continue
         elif char == "`" and quote != "'":
@@ -266,7 +277,7 @@ def scan(text):
             end = len(text) if end < 0 else end
             inner = text[i + 1:end]
             subs.append(inner)
-            out.append("$PWD" if inner.strip() == "pwd" else "$SUBSTITUTION")
+            out.append(known_folder(inner))
             i = end + 1
             continue
         elif quote == '"':
@@ -597,17 +608,31 @@ VALUE_OPTIONS = {"-b", "-B", "-c", "-C", "--orphan", "-m", "--mainline", "-s", "
                  "--strategy-option", "--onto", "-x", "--exec"}
 
 
+# The guard only reads: no option from the agent's command reaches git (each revision is checked with
+# revision() first), and git runs without repository-configured programs (fsmonitor, external diff,
+# textconv, hooks) or optional locks.
+SAFE_GIT = ["git", "--no-optional-locks", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false",
+            "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat"]
+REVISION = re.compile(r"^[A-Za-z0-9_./@{}^~:+-]+$")
+
+
+def revision(name, folder):
+    """True if name is a plain revision that resolves to a commit; never an option."""
+    return bool(name) and not name.startswith("-") and bool(REVISION.match(name)) and commit(name, folder) is not None
+
+
 def git_output(arguments, folder):
     try:
-        result = subprocess.run(["git", "-c", "core.quotepath=off", *arguments], cwd=folder, capture_output=True,
-                                text=True, timeout=10)
+        result = subprocess.run([*SAFE_GIT, *arguments], cwd=folder, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return result.stdout.strip() if result.returncode == 0 else None
 
 
 def commit(name, folder):
-    return git_output(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], folder)
+    if not name or name.startswith("-") or not REVISION.match(name):
+        return None
+    return git_output(["rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}"], folder)
 
 
 def names(output):
@@ -631,30 +656,36 @@ def changed_by_history(sub, rest, folder):
         if action in ("list", "show", "drop", "clear", "create", "store", "branch"):
             return []
         if action in ("push", "save"):
-            return names(git_output(["diff", "--name-only", "HEAD"], folder))
+            return names(git_output(["diff", "--no-ext-diff", "--no-textconv", "--name-only", "HEAD"], folder))
         stash = args[1] if len(args) > 1 else "stash@{0}"
+        if stash.startswith("-") or not REVISION.match(stash):
+            return None
         return names(git_output(["stash", "show", "--name-only", "--include-untracked", stash], folder))
     if sub == "reset":
         if not any(mode in rest for mode in ("--hard", "--merge", "--keep")):
             return []  # --soft / --mixed / paths: index only
         target = args[0] if args else "HEAD"
-        return names(git_output(["diff", "--name-only", target], folder)) if commit(target, folder) else None
+        if not revision(target, folder):
+            return None
+        return names(git_output(["diff", "--no-ext-diff", "--no-textconv", "--name-only", target], folder))
     if sub in ("checkout", "switch"):
         if "--" in rest:
             return []  # path form: checked as paths
-        start = [a for a in args if commit(a, folder)]
+        start = [a for a in args if revision(a, folder)]
         if not start:
             # A new branch at HEAD, or path operands (checked as paths); an unknown name fails in git.
             return []
-        return names(git_output(["diff", "--name-only", "HEAD", start[-1]], folder))
+        return names(git_output(["diff", "--no-ext-diff", "--no-textconv", "--name-only", "HEAD", start[-1]],
+                                folder))
     if sub in ("merge", "rebase"):
         if not args:
             return None  # upstream: unknown in advance
         files = []
         for name in args:
-            if not commit(name, folder):
+            if not revision(name, folder):
                 return None
-            files += names(git_output(["diff", "--name-only", f"HEAD...{name}"], folder)) or []
+            files += names(git_output(["diff", "--no-ext-diff", "--no-textconv", "--name-only", f"HEAD...{name}"],
+                                      folder)) or []
         return files
     # revert, cherry-pick: the files of the named commits or ranges
     if not args:
@@ -662,8 +693,11 @@ def changed_by_history(sub, rest, folder):
     files = []
     for name in args:
         if ".." in name:
-            listed = names(git_output(["diff", "--name-only", *name.split("..", 1)], folder))
-        elif commit(name, folder):
+            ends = [end or "HEAD" for end in re.split(r"\.{2,3}", name, maxsplit=1)]
+            if not all(revision(end, folder) for end in ends):
+                return None  # unknown revision or an option smuggled into a range (round 3, R3-1)
+            listed = names(git_output(["diff", "--no-ext-diff", "--no-textconv", "--name-only", *ends], folder))
+        elif revision(name, folder):
             listed = names(git_output(["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", "--root",
                                        name], folder))
         else:
