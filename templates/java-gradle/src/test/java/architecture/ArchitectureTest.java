@@ -1,5 +1,6 @@
 package architecture;
 
+import static com.tngtech.archunit.library.Architectures.onionArchitecture;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -18,4 +19,17 @@ class ArchitectureTest {
   @ArchTest
   static final ArchRule NO_PACKAGE_CYCLES =
       slices().matching("com.example.(*)..").should().beFreeOfCycles();
+
+  // DDD layering (docs/STEERING.md section 3): the domain depends on nothing outside it, the
+  // application only on the domain, and adapters (infrastructure) never on each other. Replace the
+  // packages with yours; layers that do not exist yet may stay empty.
+  @ArchTest
+  static final ArchRule ONION_ARCHITECTURE =
+      onionArchitecture()
+          .domainModels("com.example.domain.model..")
+          .domainServices("com.example.domain.service..")
+          .applicationServices("com.example.application..")
+          .adapter("persistence", "com.example.adapter.persistence..")
+          .adapter("web", "com.example.adapter.web..")
+          .withOptionalLayers(true);
 }

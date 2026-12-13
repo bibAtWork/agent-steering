@@ -305,7 +305,8 @@ def scenario_status(scenario, registry, gherkin):
             passed = str(run.get("status", "")).upper() == "PASSED"
             statuses.append("PASS" if passed else "FAIL")
             lines.append(f"Gherkin '{run.get('name')}': {str(run.get('status')).lower()}")
-    return worst(statuses), lines
+    local = [status for status in statuses if status != "CI"]
+    return (worst(local) if local else "CI"), lines
 
 
 def report(catalogue, registry, thresholds):

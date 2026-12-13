@@ -10,6 +10,16 @@ def threshold = { String key ->
     value.trim()
 }
 def minimumLineCoverage = threshold('coverage.line.minimum') as BigDecimal
+def minimumMutationScore = threshold('mutation.score.minimum') as Integer
+// A script plugin cannot import classes of plugins applied in build.gradle: look enums up through the plugin.
+def spotbugsEnum = { String type, String value ->
+    Enum.valueOf(extensions.getByName('spotbugs').class.classLoader.loadClass("com.github.spotbugs.snom.$type"), value)
+}
+def sastConfidence = spotbugsEnum('Confidence', threshold('sast.min.confidence'))
+def basePackage = project.group.toString()
+if (!basePackage) {
+    throw new GradleException("Set group = '<your base package>' in build.gradle before applying gradle/quality.gradle")
+}
 
 repositories { mavenCentral() }
 
@@ -48,6 +58,51 @@ dependencies {
     testImplementation 'io.cucumber:cucumber-java'
     testImplementation 'io.cucumber:cucumber-junit-platform-engine'
     testImplementation 'org.junit.platform:junit-platform-suite'
+    // Reliability: Error Prone with NullAway. Security: SpotBugs with FindSecBugs.
+    errorprone 'com.google.errorprone:error_prone_core:2.53.0'
+    errorprone 'com.uber.nullaway:nullaway:0.14.4'
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+    spotbugsPlugins 'com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0'
+}
+
+// Reliability: nullness errors in production code fail compilation. Suppression annotations are ignored
+// (OPEN DECISION, like in-code Checkstyle suppressions): reviewed exceptions need a human change here.
+// OPEN DECISION: Error Prone warnings are reported but do not fail the build (no -Werror); its errors and
+// NullAway do.
+tasks.withType(JavaCompile).configureEach {
+    options.errorprone.disableWarningsInGeneratedCode = true
+    options.errorprone.ignoreSuppressionAnnotations = true
+    options.errorprone.option('NullAway:AnnotatedPackages', basePackage)
+}
+tasks.named('compileJava') { options.errorprone.error('NullAway') }
+tasks.named('compileTestJava') { options.errorprone.disable('NullAway') }
+
+// Security: static analysis of own code. CodeQL runs in CI (.github/workflows/verify.yml).
+spotbugs {
+    toolVersion = '4.10.5'
+    effort = spotbugsEnum('Effort', 'MAX')
+    reportLevel = sastConfidence
+    excludeFilter = rootProject.file('config/spotbugs/exclude.xml')
+}
+
+// Maintainability: mutation testing shows that the unit tests check behaviour, not only run code.
+// Locally, scripts/lang/verify.sh passes -PpitestTargetClasses with the classes changed since the
+// session base, so the Stop hook stays within its time limit. CI ignores it and mutates every class.
+def pitTests = ["${basePackage}.*".toString()] as Set
+def pitScope = System.getenv('CI') ? null : findProperty('pitestTargetClasses')?.toString()
+def pitTargets = pitScope ? (pitScope.split(',').collect { it.trim() }.findAll { it } as Set) : pitTests
+if (!pitTargets.every { it.startsWith(basePackage + '.') }) {
+    throw new GradleException("pitestTargetClasses must stay inside $basePackage: $pitTargets")
+}
+pitest {
+    pitestVersion = '1.30.2'
+    junit5PluginVersion = '1.2.3'
+    targetClasses = pitTargets
+    targetTests = pitTests
+    mutationThreshold = minimumMutationScore
+    outputFormats = ['XML', 'HTML']
+    timestampedReports = false
+    // No incremental history: current PIT needs a separate (commercial) history plugin for it.
 }
 
 test {
@@ -58,7 +113,8 @@ test {
 
 // ---------------------------------------------------------------- gate integrity
 // scripts/lang/verify.sh runs this task; it does not exist if build.gradle stops applying this file.
-def gateTasks = ['spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'test', 'jacocoTestCoverageVerification']
+def gateTasks = ['compileJava', 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'test',
+                 'jacocoTestCoverageVerification', 'spotbugsMain', 'pitest']
 tasks.register('qualityGateSelfCheck') {
     group = 'verification'
     description = 'Fails the build if a quality gate was disabled or weakened outside gradle/quality.gradle.'
@@ -113,6 +169,43 @@ def gateProblems = {
                 it.minimum >= minimumLineCoverage }
     }
     if (!enforced) problems << "no enabled LINE coverage rule with minimum >= $minimumLineCoverage for all classes"
+    def errorprone = tasks.compileJava.options.errorprone
+    if (!errorprone.enabled.get()) problems << 'Error Prone is disabled for compileJava'
+    if (errorprone.disableAllChecks.get()) problems << 'Error Prone disableAllChecks is set'
+    if (errorprone.allErrorsAsWarnings.get()) problems << 'Error Prone allErrorsAsWarnings is set'
+    if (!errorprone.ignoreSuppressionAnnotations.get()) problems << 'Error Prone honours suppression annotations'
+    if (errorprone.excludedPaths.isPresent()) problems << "Error Prone excludes ${errorprone.excludedPaths.get()}"
+    if (errorprone.checks.get()['NullAway']?.name() != 'ERROR') problems << 'NullAway is not an error'
+    if (errorprone.checks.getOrElse([:]).any { it.value.name() == 'OFF' }) problems << 'an Error Prone check is switched off'
+    if (errorprone.checkOptions.getOrElse([:])['NullAway:AnnotatedPackages'] != basePackage) {
+        problems << "NullAway:AnnotatedPackages is not $basePackage"
+    }
+    if (errorprone.errorproneArgs.getOrElse([]) || !errorprone.errorproneArgumentProviders.isEmpty()) {
+        problems << 'Error Prone gets extra arguments'
+    }
+    def spotbugsMain = tasks.spotbugsMain
+    if (spotbugsMain.ignoreFailures) problems << 'spotbugsMain.ignoreFailures is true'
+    if (spotbugsMain.reportLevel.get() != sastConfidence) problems << "spotbugsMain.reportLevel is not $sastConfidence"
+    if (spotbugsMain.effort.get() != spotbugsEnum('Effort', 'MAX')) problems << 'spotbugsMain.effort is not MAX'
+    if (spotbugsMain.excludeFilter.getOrNull()?.asFile != rootProject.file('config/spotbugs/exclude.xml')) {
+        problems << 'spotbugsMain uses another exclude filter than config/spotbugs/exclude.xml'
+    }
+    if (spotbugsMain.includeFilter.isPresent() || spotbugsMain.baselineFile.isPresent()) {
+        problems << 'spotbugsMain uses an include filter or a baseline'
+    }
+    if (spotbugsMain.onlyAnalyze.getOrElse([]) || spotbugsMain.omitVisitors.getOrElse([]) ||
+            spotbugsMain.visitors.getOrElse([]) || spotbugsMain.extraArgs.getOrElse([])) {
+        problems << 'spotbugsMain limits the analysis (onlyAnalyze, visitors or extra arguments)'
+    }
+    def pit = tasks.pitest
+    if (pit.mutationThreshold.getOrElse(0) < minimumMutationScore) problems << "pitest.mutationThreshold is below $minimumMutationScore"
+    if (pit.targetClasses.getOrElse([] as Set) != pitTargets) problems << "pitest.targetClasses is not $pitTargets"
+    if (pit.targetTests.getOrElse([] as Set) != pitTests) problems << "pitest.targetTests is not $pitTests"
+    if (pit.excludedClasses.getOrElse([] as Set) || pit.excludedMethods.getOrElse([] as Set) ||
+            pit.excludedTestClasses.getOrElse([] as Set) || pit.avoidCallsTo.getOrElse([] as Set) ||
+            pit.mutators.getOrElse([] as Set) || pit.features.getOrElse([])) {
+        problems << 'pitest excludes code or tests, or changes the default mutators or features'
+    }
     problems
 }
 def failIfWeakened = { List problems ->
@@ -127,6 +220,14 @@ gateTasks.each { name -> tasks.named(name) { mustRunAfter 'qualityGateSelfCheck'
 
 // Coverage applies to all code: the verification must measure every main class.
 def mainClasses = sourceSets.main.output.classesDirs
+tasks.named('spotbugsMain') {
+    doFirst { task ->
+        def missing = mainClasses.asFileTree.files - (task.classes?.asFileTree?.files ?: [] as Set)
+        if (!missing.isEmpty()) {
+            throw new GradleException("SpotBugs skips ${missing.size()} main class file(s), e.g. ${missing.first()}")
+        }
+    }
+}
 tasks.named('jacocoTestCoverageVerification') {
     def measured = classDirectories
     doFirst {

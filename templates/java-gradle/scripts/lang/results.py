@@ -20,6 +20,15 @@ TASK_CHECKS = {
     "FF-MNT-FORMAT": ["spotlessCheck"],
     "FF-MNT-STYLE": ["checkstyleMain", "checkstyleTest"],
     "FF-MNT-COVERAGE": ["jacocoTestCoverageVerification"],
+    "FF-MNT-MUTATION": ["pitest"],
+    "FF-REL-NULLNESS": ["compileJava"],
+    "FF-SEC-SAST": ["spotbugsMain"],
+}
+FAILURE_DETAIL = {
+    "jacocoTestCoverageVerification": r"Rule violated for .*",
+    "pitest": r"Mutation score of .*",
+    "compileJava": r"\[NullAway\].*",
+    "spotbugsMain": r"\d+ SpotBugs violations? (were|was) found.*",
 }
 # A gate task with nothing to check counts as failed (N3), except style checks of an empty source set.
 MAY_HAVE_NO_SOURCE = {"spotlessCheck", "checkstyleMain", "checkstyleTest"}
@@ -47,7 +56,7 @@ def task_result(tasks, outcomes, log):
         if outcome is None:
             return f"fail {task} did not run"
         if outcome in ("FAILED", "SKIPPED") or (outcome == "NO-SOURCE" and task not in MAY_HAVE_NO_SOURCE):
-            detail = re.search(r"Rule violated for .*", log) if task.startswith("jacoco") else None
+            detail = re.search(FAILURE_DETAIL[task], log) if task in FAILURE_DETAIL else None
             return f"fail {task} {outcome.lower()}" + (f": {detail.group(0)}" if detail else "")
     return "pass"
 
@@ -97,8 +106,15 @@ def main():
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         log = handle.read()
     outcomes = task_outcomes(log)
+    scope = os.environ.get("PITEST_SCOPE", "all")
     for check, tasks in TASK_CHECKS.items():
-        record(check, task_result(tasks, outcomes, log))
+        if check == "FF-MNT-MUTATION" and scope == "none":
+            record(check, "pass no production class changed since the session base (CI mutates every class)")
+            continue
+        result = task_result(tasks, outcomes, log)
+        if check == "FF-MNT-MUTATION" and scope == "changed":
+            result += " (changed classes only; CI mutates every class)"
+        record(check, result)
 
     test_outcome = outcomes.get("test")
     if test_outcome is None or test_outcome in ("SKIPPED", "NO-SOURCE"):

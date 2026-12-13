@@ -33,6 +33,16 @@ attributes:
         response: the change is rejected
         response_measure: 0 fixable findings of severity {security.trivy.severity}
         fitness_functions: [FF-SEC-DEPENDENCIES]
+      - id: QA-S3
+        title: Own code has no known vulnerable patterns
+        source: developer or agent
+        stimulus: writes code with an injection, crypto or deserialisation weakness
+        artifact: production code
+        environment: any change; CodeQL on pull requests and the default branch
+        response: the change is rejected
+        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 CodeQL alerts with security severity >= {codeql.min.security.severity}
+        fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
+
       # Runtime scenario: how the product behaves under attack. Write it as Gherkin tagged @QA-S9 and
       # put the number in thresholds.properties, for example:
       #  - id: QA-S9
@@ -46,22 +56,32 @@ attributes:
       #    gherkin: true
       #    fitness_functions: [FF-FUN-ACCEPTANCE]
 
-  # Reliability ranks second. Add it with its first executable check, for example a runtime scenario
-  # written as Gherkin and run against a fault-injecting fake at the seam (docs/STEERING.md section 9):
-  #  - id: REL
-  #    name: Reliability
-  #    priority: 2
-  #    scenarios:
-  #      - id: QA-R1
-  #        title: Payment provider times out
-  #        source: payment provider
-  #        stimulus: does not respond
-  #        artifact: order placement
-  #        environment: normal operation
-  #        response: the order is accepted as payment pending
-  #        response_measure: within {payment.pending.max.seconds} s   # value in thresholds.properties
-  #        gherkin: true
-  #        fitness_functions: [FF-FUN-ACCEPTANCE]
+
+  - id: REL
+    name: Reliability
+    priority: 2
+    scenarios:
+      - id: QA-R1
+        title: No null dereference in production code
+        source: developer or agent
+        stimulus: uses a value that may be null without a check
+        artifact: production code
+        environment: compilation, any change
+        response: the build fails before the code runs
+        response_measure: 0 nullness errors
+        fitness_functions: [FF-REL-NULLNESS]
+      # Runtime behaviour under faults: write the scenario as Gherkin, tagged with its id, and run it against a
+      # fault-injecting fake at the seam (docs/STEERING.md section 9), for example:
+      #  - id: QA-R2
+      #    title: Payment provider times out
+      #    source: payment provider
+      #    stimulus: does not respond
+      #    artifact: order placement
+      #    environment: normal operation
+      #    response: the order is accepted as payment pending
+      #    response_measure: within {payment.pending.max.seconds} s   # value in thresholds.properties
+      #    gherkin: true
+      #    fitness_functions: [FF-FUN-ACCEPTANCE]
 
   - id: MNT
     name: Maintainability
@@ -94,6 +114,15 @@ attributes:
         response: under-tested code is rejected
         response_measure: line coverage >= {coverage.line.minimum}
         fitness_functions: [FF-MNT-COVERAGE]
+      - id: QA-M4
+        title: Tests detect changed behaviour
+        source: developer or agent
+        stimulus: writes tests that execute code without checking it
+        artifact: unit tests
+        environment: any change
+        response: weak tests are rejected
+        response_measure: mutation score >= {mutation.score.minimum} %
+        fitness_functions: [FF-MNT-MUTATION]
       # Design-time scenario about the product (modifiability), verified by an architecture rule:
       #  - id: QA-M9
       #    title: A new payment provider is an adapter

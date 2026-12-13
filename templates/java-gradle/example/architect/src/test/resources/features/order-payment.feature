@@ -6,7 +6,7 @@ Feature: Placing an order while the payment provider is unreliable
     When a customer submits an order
     Then the order is "paid" within 2 s
 
-  @QA-R1
+  @QA-R2
   Scenario: Payment provider times out
     Given the payment provider does not respond
     When a customer submits an order
