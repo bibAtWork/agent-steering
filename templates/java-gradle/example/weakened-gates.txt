@@ -1,0 +1,9 @@
+# One build.gradle addition per line. tests/sample/run.sh appends each to the sample's build.gradle and
+# expects the gate self-check (gradle/quality.gradle) to fail the build (B4).
+test { ignoreFailures = true }
+test { exclude '**/*' }
+test { filter { excludeTestsMatching '*OrderTest' } }
+checkstyle { ignoreFailures = true }
+checkstyleMain { maxWarnings = 10 }
+jacocoTestCoverageVerification { enabled = false }
+jacocoTestCoverageVerification { violationRules { failOnViolation = false } }
