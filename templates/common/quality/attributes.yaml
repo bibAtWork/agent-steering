@@ -47,7 +47,7 @@ attributes:
   #        artifact: order placement
   #        environment: normal operation
   #        response: the order is accepted as payment pending
-  #        response_measure: within 2 s
+  #        response_measure: within {payment.pending.max.seconds} s   # value in thresholds.properties
   #        gherkin: true
   #        fitness_functions: [FF-FUN-ACCEPTANCE]
 

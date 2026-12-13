@@ -23,6 +23,7 @@ echo "== install"
 bash "$repo/templates/install.sh" java-gradle . sample-owner
 echo "== architect-approved files: features and catalogue additions"
 (cd "$template/example/architect" && tar cf - --exclude=./quality .) | tar xf -
+cat "$template/example/architect/quality/thresholds.add.properties" >>quality/thresholds.properties
 python3 - "$template/example/architect/quality/attributes.add.yaml" quality/attributes.yaml <<'PY'
 import sys, yaml
 additions, target = (yaml.safe_load(open(name)) for name in sys.argv[1:])

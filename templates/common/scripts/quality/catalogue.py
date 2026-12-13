@@ -33,6 +33,7 @@ SCENARIO_PARTS = ("source", "stimulus", "artifact", "environment", "response", "
 SCENARIO_ID = re.compile(r"^QA-[A-Z][A-Z0-9]*$")
 QA_TAG = re.compile(r"^@(QA-[A-Z][A-Z0-9]*)$")
 PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.-]+)\}")
+ZERO = re.compile(r"(?<![\w.{])0(?![\w.}])")
 SCENARIO_KEYWORDS = ("Scenario:", "Scenario Outline:", "Scenario Template:", "Example:")
 
 
@@ -62,15 +63,21 @@ def load_thresholds():
 
 
 def load_registry():
-    """Check ID -> (where, description). where: verify (run by verify.sh) or ci (CI only)."""
+    """Check ID -> (where, description, thresholds it uses).
+    Line format: <id> <verify|ci> [uses=key1,key2] <description>."""
     checks = {}
     for registry in REGISTRIES:
         try:
             with open(path(registry), encoding="utf-8") as handle:
                 for line in handle:
-                    if line.strip() and not line.lstrip().startswith("#"):
-                        parts = line.split(None, 2)
-                        checks[parts[0]] = (parts[1] if len(parts) > 1 else "?", parts[2].strip() if len(parts) > 2 else "")
+                    if not line.strip() or line.lstrip().startswith("#"):
+                        continue
+                    parts = line.split()
+                    uses = set()
+                    if len(parts) > 2 and parts[2].startswith("uses="):
+                        uses = {key for key in parts[2][len("uses="):].split(",") if key}
+                        parts.pop(2)
+                    checks[parts[0]] = (parts[1] if len(parts) > 1 else "?", " ".join(parts[2:]), uses)
         except OSError:
             pass
     return checks
@@ -104,10 +111,12 @@ def parse_feature(text):
             rule_tags, pending = pending, []
         elif line.startswith(SCENARIO_KEYWORDS):
             name = line.split(":", 1)[1].strip()
-            scenarios.append({"name": name, "tags": feature_tags + rule_tags + pending})
+            scenarios.append({"name": name, "tags": feature_tags + rule_tags + pending, "text": ""})
             pending = []
         elif line.startswith("Examples:"):
             pending = []
+        elif scenarios:
+            scenarios[-1]["text"] += line + "\n"
     return {"tags": feature_tags, "scenarios": scenarios, "has_feature": in_feature}
 
 
@@ -163,11 +172,11 @@ def validate(catalogue, registry, thresholds, features):
             errors += validate_scenario(scenario, registry, thresholds, seen_scenarios, used_checks)
     for check in sorted(set(registry) - used_checks):
         errors.append(f"{check}: registered check serves no quality attribute (no check without a QA)")
-    errors += validate_features(catalogue, features, seen_scenarios)
+    errors += validate_features(catalogue, features, seen_scenarios, thresholds)
     return errors
 
 
-def validate_scenario(scenario, registry, thresholds, seen, used):
+def validate_scenario(scenario, registry, thresholds, seen, referenced):
     errors = []
     scenario_id = scenario.get("id", "?")
     if not SCENARIO_ID.match(str(scenario_id)):
@@ -183,24 +192,35 @@ def validate_scenario(scenario, registry, thresholds, seen, used):
     for key in placeholders:
         if key not in thresholds:
             errors.append(f"{scenario_id}: threshold {{{key}}} is not in {THRESHOLDS}")
-    if measure and not (re.search(r"\d", measure) or placeholders):
-        errors.append(f"{scenario_id}: response measure '{measure}' is not measurable (needs a number or a "
-                      "{threshold})")
+    # Every number comes from thresholds.properties, so the architect's value is the tested one. A literal
+    # 0 is allowed: a zero-tolerance check fails on any finding.
+    literal = ZERO.sub("", PLACEHOLDER.sub("", measure))
+    if re.search(r"\d", literal):
+        errors.append(f"{scenario_id}: response measure '{measure}' has a hard-coded number; put it in "
+                      f"{THRESHOLDS} and write it as {{key}}")
+    elif measure and not (placeholders or ZERO.search(measure)):
+        errors.append(f"{scenario_id}: response measure '{measure}' is not measurable (needs a {{threshold}} "
+                      "or a zero count)")
     checks = scenario.get("fitness_functions") or []
+    used = set().union(*(registry[check][2] for check in checks if check in registry))
+    for key in placeholders:
+        if key not in used and not scenario.get("gherkin"):
+            errors.append(f"{scenario_id}: threshold {{{key}}} is not used by {', '.join(checks) or 'any check'}; "
+                          "register it with uses= in the check registry")
     if not checks:
         errors.append(f"{scenario_id}: no fitness function verifies it (no QA without a check)")
     for check in checks:
         if check not in registry:
             errors.append(f"{scenario_id}: fitness function {check} does not exist in {' or '.join(REGISTRIES)}")
-        used.add(check)
+        referenced.add(check)
     if scenario.get("gherkin") and ACCEPTANCE_CHECK not in checks:
         errors.append(f"{scenario_id}: a Gherkin scenario is verified by {ACCEPTANCE_CHECK}; list it")
     return errors
 
 
-def validate_features(catalogue, features, known):
+def validate_features(catalogue, features, known, thresholds):
     errors = []
-    tagged = {}
+    tagged, texts = {}, {}
     for feature in features:
         if not feature["has_feature"]:
             errors.append(f"{feature['file']}: no 'Feature:' line")
@@ -209,6 +229,7 @@ def validate_features(catalogue, features, known):
                 match = QA_TAG.match(tag)
                 if match:
                     tagged.setdefault(match.group(1), []).append(feature["file"])
+                    texts.setdefault(match.group(1), []).append((feature["file"], scenario))
                     if match.group(1) not in known:
                         errors.append(f"{feature['file']}: tag {tag} names no scenario in {CATALOGUE}")
     for attribute in attributes(catalogue):
@@ -216,6 +237,23 @@ def validate_features(catalogue, features, known):
             if scenario.get("gherkin") and scenario.get("id") not in tagged:
                 errors.append(f"{scenario.get('id')}: needs a Gherkin scenario tagged @{scenario.get('id')} "
                               f"in {', '.join(feature_dirs()) or 'the features folder'}")
+            if scenario.get("gherkin"):
+                errors += measure_in_gherkin(scenario, texts.get(scenario.get("id"), []), thresholds)
+    return errors
+
+
+def measure_in_gherkin(scenario, runs, thresholds):
+    """The Gherkin steps carry the measure that is tested: they must state the catalogue's values."""
+    errors = []
+    for key in PLACEHOLDER.findall(str(scenario.get("response_measure") or "")):
+        value = thresholds.get(key)
+        if value is None:
+            continue
+        pattern = re.compile(rf"(?<![\w.]){re.escape(value)}(?![\w]|\.\d)")
+        for file, gherkin in runs:
+            if not pattern.search(gherkin["text"]):
+                errors.append(f"{scenario['id']}: {file} '{gherkin['name']}' does not state {{{key}}} = {value} "
+                              f"from {THRESHOLDS}; the tested measure must be the architect's")
     return errors
 
 
