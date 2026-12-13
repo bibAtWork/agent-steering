@@ -13,7 +13,6 @@ spotbugs { excludeFilter = file('build.gradle') }
 pitest { mutationThreshold = 0 }
 tasks.named('compileJava') { options.errorprone.enabled = false }
 tasks.named('compileJava') { options.errorprone.disable('NullAway') }
-tasks.named('compileJava') { options.errorprone.ignoreSuppressionAnnotations = false }
 sourceSets.test.java.srcDirs = []
 test { testClassesDirs = files() }
 test { useJUnitPlatform { excludeTags 'slow' } }

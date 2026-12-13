@@ -65,13 +65,13 @@ dependencies {
     spotbugsPlugins 'com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0'
 }
 
-// Reliability: nullness errors in production code fail compilation. Suppression annotations are ignored
-// (OPEN DECISION, like in-code Checkstyle suppressions): reviewed exceptions need a human change here.
-// OPEN DECISION: Error Prone warnings are reported but do not fail the build (no -Werror); its errors and
-// NullAway do.
+// Reliability: nullness errors in production code fail compilation. Owner decisions: a single site may be
+// suppressed with @SuppressWarnings("NullAway"/"<check>") plus a written reason (scripts/lang/suppressions.py
+// enforces the reason); switching a check off for the build is rejected by the self-check below. Error Prone
+// warnings are reported but do not fail the build (no -Werror); its errors and NullAway do.
 tasks.withType(JavaCompile).configureEach {
     options.errorprone.disableWarningsInGeneratedCode = true
-    options.errorprone.ignoreSuppressionAnnotations = true
+    options.errorprone.ignoreSuppressionAnnotations = false
     options.errorprone.option('NullAway:AnnotatedPackages', basePackage)
 }
 tasks.named('compileJava') { options.errorprone.error('NullAway') }
@@ -173,7 +173,6 @@ def gateProblems = {
     if (!errorprone.enabled.get()) problems << 'Error Prone is disabled for compileJava'
     if (errorprone.disableAllChecks.get()) problems << 'Error Prone disableAllChecks is set'
     if (errorprone.allErrorsAsWarnings.get()) problems << 'Error Prone allErrorsAsWarnings is set'
-    if (!errorprone.ignoreSuppressionAnnotations.get()) problems << 'Error Prone honours suppression annotations'
     if (errorprone.excludedPaths.isPresent()) problems << "Error Prone excludes ${errorprone.excludedPaths.get()}"
     if (errorprone.checks.get()['NullAway']?.name() != 'ERROR') problems << 'NullAway is not an error'
     if (errorprone.checks.getOrElse([:]).any { it.value.name() == 'OFF' }) problems << 'an Error Prone check is switched off'
