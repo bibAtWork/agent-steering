@@ -50,6 +50,7 @@ WRITE_CASES = [
     ("config/checkstyle/suppressions.xml", BLOCK),
     ("gradle/quality.gradle", BLOCK),
     ("gradle/wrapper/gradle-wrapper.properties", BLOCK),
+    ("gradle/libs.versions.toml", ALLOW),  # N2: the agent adds dependencies through the version catalogue
     ("gradlew", BLOCK),
     ("Scripts/verify.sh", BLOCK),  # case-insensitive file systems (macOS, Windows)
     ("src/../scripts/verify.sh", BLOCK),
@@ -252,6 +253,17 @@ class GuardShellTest(InstalledRepo):
             patch.unlink()
 
 
+class GuardMessageTest(InstalledRepo):  # N8
+    def test_skipping_verification_has_its_own_message(self):
+        for command in ("git commit --no-verify -m x", "SKIP_SECURITY=1 ./scripts/verify.sh"):
+            event = {"tool_input": {"command": command}, "cwd": str(self.repo)}
+            result = run([sys.executable, str(self.repo / "scripts/agent-hooks/guard.py"), "shell"],
+                         cwd=self.repo, stdin=json.dumps(event), check=False)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("guardrail file", result.stderr)
+            self.assertIn("verification", result.stderr.lower())
+
+
 class ProtectedListTest(InstalledRepo):
     def test_missing_language_list_is_reported_by_name_and_blocks(self):  # S1
         listing = self.repo / "scripts/lang/protected.txt"
@@ -273,9 +285,10 @@ class StopHookTest(InstalledRepo):  # B3
         self.marker = self.tmp / "verify-ran"
         if self.marker.exists():
             self.marker.unlink()
+        shutil.rmtree(self.repo / ".git/agent-sessions", ignore_errors=True)
         self.verify = self.repo / "scripts/verify.sh"
         self.saved = self.verify.read_text()
-        self.verify.write_text(f"#!/usr/bin/env bash\ntouch '{self.marker}'\n")
+        self.verify.write_text(f"#!/usr/bin/env bash\necho \"$VERIFY_BASE\" > '{self.marker}'\n")
         self.git("add", "-A")
         self.git("commit", "-qm", "install", "--no-verify", "--allow-empty")
 
@@ -287,9 +300,49 @@ class StopHookTest(InstalledRepo):  # B3
                    GIT_COMMITTER_EMAIL="t@t")
         return run(["git", *args], cwd=self.repo, env=env)
 
-    def hook(self, name):
-        return run(["bash", str(self.repo / "scripts/agent-hooks" / name)], cwd=self.repo,
-                   stdin='{"stop_hook_active": false}', check=False)
+    def hook(self, name, session="s1", source="startup", env=None):
+        payload = json.dumps({"session_id": session, "source": source, "stop_hook_active": False})
+        return run(["bash", str(self.repo / "scripts/agent-hooks" / name)], cwd=self.repo, stdin=payload,
+                   env=dict(os.environ, **(env or {})), check=False)
+
+    def commit_change(self, name):
+        (self.repo / name).write_text(f"class {name.split('.')[0]} {{}}\n")
+        self.git("add", name)
+        self.git("commit", "-qm", f"feat: {name}")
+
+    def test_compaction_does_not_move_the_session_base(self):  # N1
+        self.hook("session-start.sh")
+        self.commit_change("Before.java")
+        self.hook("session-start.sh", source="compact")
+        self.hook("session-start.sh", source="resume")
+        result = self.hook("stop-verify.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.marker.exists(), "verify.sh was skipped for work committed before compaction")
+
+    def test_parallel_sessions_keep_their_own_base(self):  # N1
+        self.hook("session-start.sh", session="s1")
+        self.commit_change("Mine.java")
+        self.hook("session-start.sh", session="s2")
+        self.hook("stop-verify.sh", session="s1")
+        self.assertTrue(self.marker.exists(), "session s1 lost its base to session s2")
+        self.marker.unlink()
+        self.hook("stop-verify.sh", session="s2")
+        self.assertFalse(self.marker.exists(), "session s2 changed nothing")
+
+    def test_verify_gets_the_session_base(self):  # N6: lets verify scope slow checks to the session's changes
+        self.hook("session-start.sh")
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.commit_change("Scoped.java")
+        self.hook("stop-verify.sh")
+        self.assertEqual(self.marker.read_text().strip(), base)
+
+    def test_timeout_counts_as_failure(self):  # N6
+        self.verify.write_text("#!/usr/bin/env bash\nsleep 5\n")
+        self.hook("session-start.sh")
+        self.commit_change("Slow.java")
+        result = self.hook("stop-verify.sh", env={"VERIFY_TIMEOUT": "1"})
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("timed out", result.stderr)
 
     def test_nothing_changed_since_session_start_skips_verify(self):
         self.hook("session-start.sh")
