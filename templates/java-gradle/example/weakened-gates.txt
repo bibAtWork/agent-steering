@@ -35,4 +35,4 @@ pitest { excludedGroups = ['slow'] }
 jacocoTestCoverageVerification { classDirectories.from(sourceSets.test.output) }
 sourceSets { extra }
 group = 'org.other'
-@spotbugsMain spotbugsMain { classes = files() }
+spotbugsMain { classes = files() }

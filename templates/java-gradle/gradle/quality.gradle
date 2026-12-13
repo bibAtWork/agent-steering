@@ -254,8 +254,23 @@ def failIfWeakened = { List problems ->
     }
 }
 gradle.taskGraph.whenReady { failIfWeakened(gateProblems()) }
-tasks.named('qualityGateSelfCheck') { doLast { failIfWeakened(gateProblems()) } }
-gateTasks.each { name -> tasks.named(name) { mustRunAfter 'qualityGateSelfCheck' } }
+// The self-check compiles the main classes first, so it can see which class files SpotBugs and JaCoCo get:
+// before compilation an emptied file collection cannot be told apart from the default.
+def mainClassFiles = sourceSets.main.output.classesDirs
+def analysedClassesProblems = {
+    def compiled = mainClassFiles.asFileTree.files
+    def problems = []
+    def spotbugsMissing = compiled - (tasks.spotbugsMain.classes?.asFileTree?.files ?: [] as Set)
+    if (!spotbugsMissing.isEmpty()) problems << "SpotBugs skips ${spotbugsMissing.size()} main class file(s)"
+    def coverageMissing = compiled - tasks.jacocoTestCoverageVerification.classDirectories.asFileTree.files
+    if (!coverageMissing.isEmpty()) problems << "coverage skips ${coverageMissing.size()} main class file(s)"
+    problems
+}
+tasks.named('qualityGateSelfCheck') {
+    dependsOn 'classes'
+    doLast { failIfWeakened(gateProblems() + analysedClassesProblems()) }
+}
+gateTasks.findAll { it != 'compileJava' }.each { name -> tasks.named(name) { mustRunAfter 'qualityGateSelfCheck' } }
 
 // Coverage applies to all code: the verification must measure every main class.
 def mainClasses = sourceSets.main.output.classesDirs
