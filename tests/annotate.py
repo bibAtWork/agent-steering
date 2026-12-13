@@ -7,7 +7,7 @@ import sys
 
 LIMIT, CHUNKS = 3900, 9
 title, path = sys.argv[1], sys.argv[2]
-noise = re.compile(r"^\s*(at |[┌├└─]|│\s+│|>+ |-{10,}|={10,})|Could not (GET|get resource)|VEX|PIT >> |^\s*$")
+noise = re.compile(r"^\s*(at |[┌├└─]|│\s+│|>> |> (org\.pitest|KILLED|MEMORY_ERROR|NO_COVERAGE|Total|pre-scan|scan classpath|coverage and|build mutation|run mutation)|-{10,}|={10,})|Could not (GET|get resource)|VEX|PIT >> |^\s*$")
 with open(path, encoding="utf-8", errors="replace") as log:
     kept = [line.rstrip()[:200] for line in log if not noise.search(line)]
 chunks, current = [], ""
