@@ -18,8 +18,13 @@ if ! ./gradlew --console=plain qualityGateSelfCheck "${gates[@]}" 2>&1 | tee "$l
   exit 1
 fi
 pattern=$(IFS='|'; echo "${gates[*]}")
-skipped=$(grep -E "^> Task :($pattern) SKIPPED" "$log" || true)
+skipped=$(grep -E "^> Task :($pattern) SKIPPED|^> Task :(test|jacocoTestCoverageVerification) NO-SOURCE" "$log" || true)
 if [ -n "$skipped" ]; then
-  printf 'A quality gate was skipped, which counts as a failure:\n%s\n' "$skipped" >&2
+  printf 'A quality gate was skipped or had nothing to check, which counts as a failure:\n%s\n' "$skipped" >&2
+  exit 1
+fi
+executed=$(cat build/test-results/test/*.xml 2>/dev/null | grep -c '<testcase' || true)
+if [ "${executed:-0}" -lt 1 ]; then
+  echo "No test was executed, which counts as a failure." >&2
   exit 1
 fi
