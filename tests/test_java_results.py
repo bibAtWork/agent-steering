@@ -11,8 +11,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "templates/java-gradle/scripts/la
 
 LOG_OK = """> Task :qualityGateSelfCheck UP-TO-DATE
 > Task :compileJava
-> Task :spotlessJavaCheck
-> Task :spotlessCheck
+> Task :formatCheck
 > Task :checkstyleMain
 > Task :checkstyleTest
 > Task :test

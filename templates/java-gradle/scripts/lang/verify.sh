@@ -5,7 +5,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build/verify/results
-gates=(compileJava spotlessCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification spotbugsMain pitest)
+gates=(compileJava formatCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification spotbugsMain pitest)
 # In-code suppressions (Checkstyle, Error Prone/NullAway, SpotBugs) are allowed only with a written reason;
 # disabling a whole check stays forbidden (gate self-check). See scripts/lang/suppressions.py.
 python3 scripts/lang/suppressions.py || exit 1

@@ -26,9 +26,10 @@ spotbugs { onlyAnalyze = ['none.*'] }
 spotbugs { omitVisitors = ['FindDeadLocalStores'] }
 tasks.named('compileJava') { options.errorprone.option('NullAway:AnnotatedPackages', 'none') }
 checkstyleMain { exclude '**' }
-spotless { java { targetExclude 'src/**' } }
-spotless { java { toggleOffOn() } }
-spotless { ratchetFrom 'HEAD' }
+formatCheck { ignoreExitValue = true }
+formatCheck { argumentProviders.clear(); args '--version' }
+formatCheck { args '--skip-sorting-imports' }
+configurations.googleJavaFormat { resolutionStrategy.force 'com.google.googlejavaformat:google-java-format:1.36.0' }
 pitest { timeoutFactor = 0.0 }
 pitest { timeoutConstInMillis = 0 }
 pitest { excludedGroups = ['slow'] }

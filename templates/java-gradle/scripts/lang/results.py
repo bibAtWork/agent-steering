@@ -17,7 +17,7 @@ GHERKIN = os.path.join(ROOT, "build", "verify", "gherkin.json")
 JUNIT = os.path.join(ROOT, "build", "test-results", "test", "TEST-*.xml")
 MESSAGES = os.path.join(ROOT, "build", "cucumber", "run.ndjson")
 TASK_CHECKS = {
-    "FF-MNT-FORMAT": ["spotlessCheck"],
+    "FF-MNT-FORMAT": ["formatCheck"],
     "FF-MNT-STYLE": ["checkstyleMain", "checkstyleTest"],
     "FF-MNT-COVERAGE": ["jacocoTestCoverageVerification"],
     "FF-MNT-MUTATION": ["pitest"],
@@ -31,7 +31,7 @@ FAILURE_DETAIL = {
     "spotbugsMain": r"\d+ SpotBugs violations? (were|was) found.*",
 }
 # A gate task with nothing to check counts as failed (N3), except style checks of an empty source set.
-MAY_HAVE_NO_SOURCE = {"spotlessCheck", "checkstyleMain", "checkstyleTest"}
+MAY_HAVE_NO_SOURCE = {"checkstyleMain", "checkstyleTest"}
 TASK_LINE = re.compile(r"^> Task :(\S+)(?: (.+))?$")
 STATUS_RANK = ["PASSED", "SKIPPED", "PENDING", "UNDEFINED", "AMBIGUOUS", "UNKNOWN", "FAILED"]
 
@@ -50,7 +50,7 @@ def task_outcomes(log):
     return outcomes
 
 
-SOURCES = {"checkstyleMain": "src/main/java", "checkstyleTest": "src/test/java", "spotlessCheck": "src"}
+SOURCES = {"checkstyleMain": "src/main/java", "checkstyleTest": "src/test/java"}
 
 
 def has_java(folder):
