@@ -2,7 +2,8 @@
 """Quality attribute catalogue: the architect's single steering input (quality/attributes.yaml).
 
   catalogue.py check     no QA without a check, no check without a QA; scenarios complete and measurable;
-                         Gherkin QA scenarios exist; every @QA tag is known
+                         Gherkin QA scenarios exist; every @QA tag is known; thresholds meet the
+                         harness-wide policy; warns about project thresholds still marked PLACEHOLDER
   catalogue.py report    per-QA pass/fail summary from build/verify (written by the checks); exit 1 on failure
   catalogue.py proposed  lists feature files tagged @proposed; exit 1 if there are any (CI on main)
 """
@@ -20,6 +21,12 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 CATALOGUE = "quality/attributes.yaml"
 THRESHOLDS = "quality/thresholds.properties"
 REGISTRIES = ("scripts/checks.txt", "scripts/lang/checks.txt")
+# Harness-wide threshold policy (project-independent, human-only): a project may tighten a value, never
+# loosen it. Line format: <key> <min|max|includes|oneof> <value>.
+POLICIES = ("scripts/quality/policy.txt", "scripts/lang/policy.txt")
+POLICY_RULES = ("min", "max", "includes", "oneof")
+# A project threshold that nobody has approved yet: a "# PLACEHOLDER" comment line right above the key.
+PLACEHOLDER_MARK = re.compile(r"^#\s*PLACEHOLDER\b", re.IGNORECASE)
 LANGUAGE_PATHS = "scripts/lang/protected.txt"
 RESULTS = "build/verify/results"
 GHERKIN_RESULTS = "build/verify/gherkin.json"
@@ -60,6 +67,87 @@ def load_thresholds():
     except OSError:
         pass
     return values
+
+
+def load_placeholders():
+    """Keys whose line is directly preceded by a '# PLACEHOLDER' comment (comments in between allowed)."""
+    keys, marked = [], False
+    try:
+        with open(path(THRESHOLDS), encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    marked = False
+                elif line.startswith("#"):
+                    marked = marked or bool(PLACEHOLDER_MARK.match(line))
+                elif "=" in line:
+                    if marked:
+                        keys.append(line.split("=", 1)[0].strip())
+                    marked = False
+    except OSError:
+        pass
+    return keys
+
+
+def load_policy():
+    """[(file, key, rule, value)] from the harness-wide policy files."""
+    rules = []
+    for policy in POLICIES:
+        try:
+            with open(path(policy), encoding="utf-8") as handle:
+                for line in handle:
+                    parts = line.split("#", 1)[0].split()
+                    if parts:
+                        rules.append((policy, *parts[:3], *([""] * (3 - len(parts[:3])))))
+        except OSError:
+            pass
+    return rules
+
+
+def number(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def items(text):
+    return {item.strip().upper() for item in str(text).split(",") if item.strip()}
+
+
+def validate_policy(thresholds, policy, placeholders):
+    errors = []
+    for source, key, rule, expected in policy:
+        where = f"{THRESHOLDS}: {key}"
+        if rule not in POLICY_RULES or not expected:
+            errors.append(f"{source}: bad policy line '{key} {rule} {expected}'")
+            continue
+        if key in placeholders:
+            errors.append(f"{where} is set by the harness policy ({source}) and cannot be a PLACEHOLDER")
+        value = thresholds.get(key)
+        if value is None:
+            errors.append(f"{where} is missing; the harness policy ({source}) requires it ({rule} {expected})")
+        elif rule in ("min", "max"):
+            actual, limit = number(value), number(expected)
+            if actual is None or limit is None:
+                errors.append(f"{where}={value} is not a number ({rule} {expected}, {source})")
+            elif rule == "min" and actual < limit:
+                errors.append(f"{where}={value} is below the harness minimum {expected} ({source}); "
+                              "projects may raise it, not lower it")
+            elif rule == "max" and actual > limit:
+                errors.append(f"{where}={value} is above the harness maximum {expected} ({source}); "
+                              "projects may lower it, not raise it")
+        elif rule == "includes" and not items(expected) <= items(value):
+            errors.append(f"{where}={value} must include {expected} ({source}); projects may add more")
+        elif rule == "oneof" and not items(value) <= items(expected):
+            errors.append(f"{where}={value} must be one of {expected} ({source})")
+    return errors
+
+
+def placeholder_warnings(thresholds, placeholders):
+    return [f"WARNING: {THRESHOLDS}: {key}={thresholds.get(key, '?')} is a PLACEHOLDER. The project's "
+            "architect must decide it (ADR in docs/adr/) and remove the PLACEHOLDER line."
+            for key in placeholders]
 
 
 def load_registry():
@@ -326,6 +414,8 @@ def report(catalogue, registry, thresholds):
                 failed.append(scenario["id"])
         print(f"{attribute['priority']:>3} {attribute['name']:<28}{worst(statuses)}")
         print("\n".join(rows))
+    for warning in placeholder_warnings(thresholds, load_placeholders()):
+        print(warning)
     if failed:
         print(f"verify FAILED: {', '.join(failed)}. Fix the code, not the checks.")
         return 1
@@ -353,9 +443,13 @@ def main():
     registry, thresholds = load_registry(), load_thresholds()
     if command == "report":
         return report(catalogue, registry, thresholds)
-    errors = validate(catalogue, registry, thresholds, load_features())
+    placeholders = load_placeholders()
+    errors = [f"{CATALOGUE}: {error}" for error in validate(catalogue, registry, thresholds, load_features())]
+    errors += validate_policy(thresholds, load_policy(), placeholders)
     for error in errors:
-        print(f"{CATALOGUE}: {error}")
+        print(error)
+    for warning in placeholder_warnings(thresholds, placeholders):
+        print(warning, file=sys.stderr)
     return 1 if errors else 0
 
 

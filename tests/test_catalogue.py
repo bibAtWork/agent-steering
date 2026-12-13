@@ -185,6 +185,74 @@ class CatalogueTest(InstalledRepo):
         self.feature("refund.feature", "@proposed\nFeature: Refund\n  Scenario: Full refund\n    Given x\n")
         self.assertFails(self.cli("proposed"), "refund.feature")
 
+    # ------------------------------------------------------------ threshold policy (owner decisions)
+
+    def set_threshold(self, key, value, placeholder=False):
+        lines = [line for line in self.thresholds_file.read_text().splitlines()
+                 if not line.startswith(f"{key}=")]
+        if placeholder:
+            lines.append("# PLACEHOLDER")
+        lines.append(f"{key}={value}")
+        self.thresholds_file.write_text("\n".join(lines) + "\n")
+
+    def test_harness_defaults_are_the_owner_decisions(self):
+        text = self.thresholds_file.read_text()
+        for line in ("security.trivy.severity=CRITICAL,HIGH", "coverage.line.minimum=0.70",
+                     "mutation.score.minimum=70", "sast.min.confidence=MEDIUM",
+                     "codeql.min.security.severity=7.0"):
+            self.assertIn(line, text)
+        self.assertNotIn("OPEN DECISION", text)
+
+    def test_projects_may_tighten_harness_thresholds(self):
+        for key, value in (("coverage.line.minimum", "0.90"), ("mutation.score.minimum", "85"),
+                           ("codeql.min.security.severity", "4.0"), ("sast.min.confidence", "LOW"),
+                           ("security.trivy.severity", "CRITICAL,HIGH,MEDIUM")):
+            self.thresholds_file.write_text(self.saved_thresholds)
+            self.set_threshold(key, value)
+            result = self.cli("check")
+            self.assertEqual(result.returncode, 0, f"{key}={value}: {result.stdout}")
+
+    def test_projects_may_not_loosen_harness_thresholds(self):
+        for key, value, fragment in (("coverage.line.minimum", "0.69", "below the harness minimum 0.70"),
+                                     ("mutation.score.minimum", "50", "below the harness minimum 70"),
+                                     ("codeql.min.security.severity", "9.0", "above the harness maximum 7.0"),
+                                     ("sast.min.confidence", "HIGH", "must be one of LOW,MEDIUM"),
+                                     ("security.trivy.severity", "CRITICAL", "must include CRITICAL,HIGH"),
+                                     ("coverage.line.minimum", "high", "is not a number")):
+            self.thresholds_file.write_text(self.saved_thresholds)
+            self.set_threshold(key, value)
+            self.assertFails(self.cli("check"), key, fragment)
+
+    def test_missing_harness_threshold_fails(self):
+        self.thresholds_file.write_text("\n".join(
+            line for line in self.saved_thresholds.splitlines() if not line.startswith("mutation.score.minimum=")))
+        self.assertFails(self.cli("check"), "mutation.score.minimum is missing")
+
+    def test_harness_threshold_cannot_be_a_placeholder(self):
+        self.set_threshold("coverage.line.minimum", "0.70", placeholder=True)
+        self.assertFails(self.cli("check"), "cannot be a PLACEHOLDER")
+
+    def test_project_placeholder_warns_but_passes(self):
+        self.set_threshold("payment.pending.max.seconds", "2", placeholder=True)
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("payment.pending.max.seconds=2 is a PLACEHOLDER", result.stderr)
+        self.results()
+        report = self.cli("report")
+        self.assertEqual(report.returncode, 0, report.stdout)
+        self.assertIn("is a PLACEHOLDER", report.stdout)
+
+    def test_decided_project_threshold_does_not_warn(self):
+        self.set_threshold("payment.pending.max.seconds", "2")
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("PLACEHOLDER", result.stderr)
+
+    def test_policy_files_are_human_only(self):
+        for policy in ("scripts/quality/policy.txt", "scripts/lang/policy.txt"):
+            self.assertTrue((self.repo / policy).is_file(), policy)
+            self.assertEqual(self.guard("write", {"file_path": policy}, True, "Write"), BLOCK)
+
     # ------------------------------------------------------------ report
 
     def test_report_passes_and_lists_attributes_by_priority(self):
@@ -193,7 +261,7 @@ class CatalogueTest(InstalledRepo):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertLess(result.stdout.index("Security"), result.stdout.index("Maintainability"))
         self.assertIn("QA-S1", result.stdout)
-        self.assertIn("0.80", result.stdout)  # threshold placeholder resolved
+        self.assertIn("0.70", result.stdout)  # threshold placeholder resolved
 
     def test_report_fails_on_a_failing_check_and_names_the_attribute(self):
         self.results({"FF-MNT-COVERAGE": "fail line coverage 0.42"})

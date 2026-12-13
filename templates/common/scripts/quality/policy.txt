@@ -1,0 +1,8 @@
+# Harness-wide threshold policy: decided once for every project (project-independent), human-only.
+# catalogue.py check fails if quality/thresholds.properties breaks a line. A project may tighten a value,
+# never loosen it. Format: <key> <min|max|includes|oneof> <value>
+#   min       value >= limit         max    value <= limit
+#   includes  value lists all items  oneof  every item of value is one of the listed
+security.trivy.severity   includes  CRITICAL,HIGH
+coverage.line.minimum     min       0.70
+mutation.score.minimum    min       70
