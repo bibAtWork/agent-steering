@@ -1,5 +1,5 @@
 # Java (Gradle)
-- Style: Google Java Style Guide, enforced by google-java-format (Spotless) and Checkstyle. Javadoc is required on the public API only (public methods and constructors longer than two lines, public and protected types); internals and tests stay self-explaining.
+- Style: Google Java Style Guide, enforced by google-java-format (Spotless) and Checkstyle. Javadoc is required on the public API of production code only (public methods and constructors, public and protected types); internals and tests stay self-explaining.
 - Tests: JUnit 5 (Jupiter) on the JUnit Platform. Architecture tests: `src/test/java/architecture/` (ArchUnit).
 - BDD: Cucumber-JVM on the JUnit Platform suite engine. Approved features: `src/test/resources/features/` (protected). Runner: `src/test/java/bdd/RunCucumberTest.java` (human-only). Step definitions: in `<base package>.bdd` (the runner's glue package), code-owned by the architect; every `@Then` method must call an assertion (`src/test/java/architecture/StepDefinitionTest.java`).
 - Thresholds: `quality/thresholds.properties`. Coverage applies to all code, not only new or changed code. Harness-wide limits for Java: `scripts/lang/policy.txt` (see the `fitness-functions` skill).
