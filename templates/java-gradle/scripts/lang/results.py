@@ -124,6 +124,9 @@ def main():
     acceptance = [c for c in cases if c["class"].startswith("bdd.") or c["class"] in features
                   or c["name"] in scenario_names]
     tests = [c for c in cases if c not in architecture and c not in acceptance]
+    vacuous = [c["name"] for c in architecture if c["class"] == "architecture.StepDefinitionTest" and c["failed"]]
+    if vacuous:  # an approved scenario with a Then step that asserts nothing proves nothing (N5)
+        record("FF-FUN-ACCEPTANCE", "fail Then steps assert nothing (architecture.StepDefinitionTest)")
     for check, group, empty in (("FF-MNT-ARCHITECTURE", architecture, "no architecture tests ran"),
                                 ("FF-FUN-TESTS", tests, "no tests ran")):
         failed = [f"{c['class']}.{c['name']}" for c in group if c["failed"]]

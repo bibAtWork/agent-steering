@@ -8,12 +8,13 @@ import org.junit.platform.suite.api.IncludeEngines;
 import org.junit.platform.suite.api.SelectClasspathResource;
 import org.junit.platform.suite.api.Suite;
 
-// Runs every scenario in src/test/resources/features. Replace com.example with your base package.
+// Runs every scenario in src/test/resources/features. Step definitions live in <base package>.bdd
+// (code-owned by the architect); replace com.example with your base package.
 // The message report feeds the per-scenario results of scripts/verify.sh: do not remove it.
 @Suite(failIfNoTests = false)
 @IncludeEngines("cucumber")
 @SelectClasspathResource("features")
-@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "com.example")
+@ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "com.example.bdd")
 @ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "message:build/cucumber/run.ndjson")
 @ConfigurationParameter(key = "cucumber.publish.quiet", value = "true")
 class RunCucumberTest {}

@@ -107,6 +107,12 @@ class JavaResultsTest(unittest.TestCase):
         self.assertIn("broken()", results["FF-FUN-TESTS"])
         self.assertIn("LAYERS", results["FF-MNT-ARCHITECTURE"])
 
+    def test_vacuous_then_steps_fail_acceptance(self):  # N5
+        self.case("architecture.StepDefinitionTest", "THEN_STEPS_ASSERT", failed=True)
+        results = self.run_results()
+        self.assertIn("assert nothing", results["FF-FUN-ACCEPTANCE"])
+        self.assertTrue(results["FF-MNT-ARCHITECTURE"].startswith("fail"))
+
     def test_failing_scenario(self):
         failing = [dict(m) for m in MESSAGES]
         failing[-1] = {"testStepFinished": {"testCaseStartedId": "s1", "testStepResult": {"status": "FAILED"}}}

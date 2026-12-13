@@ -64,4 +64,16 @@ while IFS= read -r weakening; do
   echo "detected: $weakening"
 done <"$template/example/weakened-gates.txt"
 cp "$work/build.gradle.orig" build.gradle
+
+echo "== a Then step that asserts nothing must fail (N5)"
+vacuous=src/test/java/com/example/bdd/VacuousSteps.java
+printf '%s\n' 'package com.example.bdd;' '' 'import io.cucumber.java.en.Then;' '' 'public class VacuousSteps {' \
+  '  @Then("nothing is checked")' '  public void nothingIsChecked() {}' '}' >"$vacuous"
+if ./gradlew -q test --tests architecture.StepDefinitionTest >"$work/vacuous.log" 2>&1; then
+  echo "NOT DETECTED: empty Then step" >&2
+  exit 1
+fi
+grep -q 'asserts nothing' "$work/vacuous.log" build/test-results/test/*.xml || { cat "$work/vacuous.log" >&2; exit 1; }
+rm "$vacuous"
+echo "detected: empty Then step"
 echo "== sample passed"
