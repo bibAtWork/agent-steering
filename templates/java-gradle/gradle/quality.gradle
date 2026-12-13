@@ -196,12 +196,16 @@ def gateProblems = {
         problems << 'formatCheck does not check every Java file in src/ with --dry-run --set-exit-if-changed'
     }
     if (!format.jvmArgs.containsAll(googleJavaFormatJvmArgs)) problems << 'formatCheck changes the formatter JVM settings'
-    if (format.classpath.files != configurations.googleJavaFormat.files) problems << 'formatCheck uses another classpath'
-    def formatter = configurations.googleJavaFormat.incoming.resolutionResult.allComponents.find {
-        it.moduleVersion?.group == 'com.google.googlejavaformat' && it.moduleVersion?.name == 'google-java-format'
-    }
-    if (formatter?.moduleVersion?.version != googleJavaFormatVersion) {
-        problems << "google-java-format is ${formatter?.moduleVersion?.version}, must be $googleJavaFormatVersion"
+    try {
+        if (format.classpath.files != configurations.googleJavaFormat.files) problems << 'formatCheck uses another classpath'
+        def formatter = configurations.googleJavaFormat.incoming.resolutionResult.allComponents.find {
+            it.moduleVersion?.group == 'com.google.googlejavaformat' && it.moduleVersion?.name == 'google-java-format'
+        }
+        if (formatter?.moduleVersion?.version != googleJavaFormatVersion) {
+            problems << "google-java-format is ${formatter?.moduleVersion?.version}, must be $googleJavaFormatVersion"
+        }
+    } catch (Exception error) {  // e.g. a forced version the lock file rejects: fail closed, name the gate
+        problems << "cannot resolve google-java-format $googleJavaFormatVersion (${error.message?.readLines()?.first()})"
     }
     def expectedChecks = googleChecks.asString()
     tasks.withType(Checkstyle).each { task ->
