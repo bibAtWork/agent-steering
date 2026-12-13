@@ -15,6 +15,7 @@ public final class PlaceOrder {
   private final Duration paymentTimeout;
   private final Executor executor;
 
+  /** Waits at most {@code paymentTimeout} for the payment provider. */
   public PlaceOrder(PaymentProvider payments, Duration paymentTimeout, Executor executor) {
     this.payments = Objects.requireNonNull(payments, "payments");
     this.paymentTimeout = Objects.requireNonNull(paymentTimeout, "paymentTimeout");

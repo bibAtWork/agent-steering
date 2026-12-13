@@ -134,8 +134,8 @@ attributes:
       #    response_measure: 0 changes outside the adapter package (an architecture rule)
       #    fitness_functions: [FF-MNT-ARCHITECTURE]
 
-  # OPEN DECISION: the owner ranked security, reliability, maintainability. Functional suitability (the
-  # tests and approved acceptance scenarios) is ranked after them until the architect decides.
+  # Harness default (owner decision): security, reliability, maintainability, then functional suitability
+  # (the tests and approved acceptance scenarios). A project's architect may re-rank functional suitability.
   - id: FUN
     name: Functional suitability
     priority: 4

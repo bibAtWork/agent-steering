@@ -14,7 +14,7 @@ Paths are matched from the project root, case-insensitively (macOS and Windows f
 Best effort only: a shell can always be tricked (a script file, a variable, an unknown tool).
 CI, CODEOWNERS and branch protection are the real gate.
 
-OPEN DECISION: where a command's targets are unclear the guard blocks (safer): inline interpreter code
+Owner decision: where a command's targets are unclear the guard blocks (safer): inline interpreter code
 that names a guardrail path (even to read it), patches whose targets it cannot read, find -delete /
 -exec or git checkout/restore on a folder containing guardrail files (e.g. "."), and xargs feeding a
 writing command.
