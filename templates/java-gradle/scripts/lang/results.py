@@ -21,6 +21,8 @@ TASK_CHECKS = {
     "FF-MNT-STYLE": ["checkstyleMain", "checkstyleTest"],
     "FF-MNT-COVERAGE": ["jacocoTestCoverageVerification"],
 }
+# A gate task with nothing to check counts as failed (N3), except style checks of an empty source set.
+MAY_HAVE_NO_SOURCE = {"spotlessCheck", "checkstyleMain", "checkstyleTest"}
 TASK_LINE = re.compile(r"^> Task :(\S+)(?: (.+))?$")
 STATUS_RANK = ["PASSED", "SKIPPED", "PENDING", "UNDEFINED", "AMBIGUOUS", "UNKNOWN", "FAILED"]
 
@@ -44,7 +46,7 @@ def task_result(tasks, outcomes, log):
         outcome = outcomes.get(task)
         if outcome is None:
             return f"fail {task} did not run"
-        if outcome in ("FAILED", "SKIPPED"):
+        if outcome in ("FAILED", "SKIPPED") or (outcome == "NO-SOURCE" and task not in MAY_HAVE_NO_SOURCE):
             detail = re.search(r"Rule violated for .*", log) if task.startswith("jacoco") else None
             return f"fail {task} {outcome.lower()}" + (f": {detail.group(0)}" if detail else "")
     return "pass"
@@ -99,9 +101,9 @@ def main():
         record(check, task_result(tasks, outcomes, log))
 
     test_outcome = outcomes.get("test")
-    if test_outcome is None or test_outcome == "SKIPPED":
+    if test_outcome is None or test_outcome in ("SKIPPED", "NO-SOURCE"):
         for check in ("FF-MNT-ARCHITECTURE", "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"):
-            record(check, f"fail test task {'skipped' if test_outcome else 'did not run'}")
+            record(check, f"fail test task {test_outcome.lower() if test_outcome else 'did not run'}")
         with open(GHERKIN, "w", encoding="utf-8") as handle:
             json.dump([], handle)
         return

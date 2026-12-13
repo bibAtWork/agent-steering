@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reads a Claude Code or Kiro tool hook payload. `hook_input.py paths` prints the written files."""
+"""Reads a Claude Code or Kiro hook payload. `paths` prints the written files, `session` the session id."""
 import json
 import os
 import re
@@ -43,9 +43,22 @@ def absolute(path, cwd):
     return os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
 
 
+def session_id(stream):
+    """The payload's session_id, made safe as a file name; empty if there is none."""
+    try:
+        event = json.load(stream)
+    except ValueError:
+        return ""
+    value = event.get("session_id") if isinstance(event, dict) else None
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", value)[:128] if isinstance(value, str) else ""
+
+
 def main():
+    if sys.argv[1:] == ["session"]:
+        print(session_id(sys.stdin))
+        return
     if sys.argv[1:] != ["paths"]:
-        sys.exit("usage: hook_input.py paths < payload.json")
+        sys.exit("usage: hook_input.py paths|session < payload.json")
     try:
         event = read_event(sys.stdin)
     except (ValueError, OSError) as error:

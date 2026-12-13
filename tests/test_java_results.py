@@ -88,6 +88,13 @@ class JavaResultsTest(unittest.TestCase):
         log += "Rule violated for bundle sample: lines covered ratio is 0.61, but expected minimum is 0.80\n"
         self.assertIn("0.61", self.run_results(log)["FF-MNT-COVERAGE"])
 
+    def test_no_source_on_test_or_coverage_fails(self):  # N3
+        log = LOG_OK.replace("> Task :test\n", "> Task :test NO-SOURCE\n").replace(
+            "> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification NO-SOURCE")
+        results = self.run_results(log)
+        self.assertIn("no-source", results["FF-FUN-TESTS"])
+        self.assertTrue(results["FF-MNT-COVERAGE"].startswith("fail"))
+
     def test_test_task_not_run_fails_test_checks(self):
         results = self.run_results(LOG_OK.replace("> Task :test\n", ""))
         for check in ("FF-MNT-ARCHITECTURE", "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"):
