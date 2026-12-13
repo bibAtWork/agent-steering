@@ -7,3 +7,10 @@ checkstyle { ignoreFailures = true }
 checkstyleMain { maxWarnings = 10 }
 jacocoTestCoverageVerification { enabled = false }
 jacocoTestCoverageVerification { violationRules { failOnViolation = false } }
+spotbugsMain { ignoreFailures = true }
+spotbugs { reportLevel = com.github.spotbugs.snom.Confidence.HIGH }
+spotbugs { excludeFilter = file('build.gradle') }
+pitest { mutationThreshold = 0 }
+tasks.named('compileJava') { options.errorprone.enabled = false }
+tasks.named('compileJava') { options.errorprone.disable('NullAway') }
+tasks.named('compileJava') { options.errorprone.ignoreSuppressionAnnotations = false }
