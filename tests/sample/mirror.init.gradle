@@ -1,0 +1,15 @@
+// CI only (copied to ~/.gradle/init.d by .github/workflows/ci.yml): Maven Central rate-limits GitHub
+// runners (HTTP 429). Resolve from Google's mirror of Maven Central first; the templates themselves keep
+// mavenCentral() and the Gradle plugin portal.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = mirror }
+        gradlePluginPortal()
+    }
+}
+allprojects {
+    repositories {
+        maven { url = mirror }
+    }
+}
