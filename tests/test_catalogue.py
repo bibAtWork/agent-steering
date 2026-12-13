@@ -22,6 +22,8 @@ class CatalogueTest(InstalledRepo):
     def setUp(self):
         self.catalogue_file = self.repo / "quality/attributes.yaml"
         self.saved = self.catalogue_file.read_text()
+        self.thresholds_file = self.repo / "quality/thresholds.properties"
+        self.saved_thresholds = self.thresholds_file.read_text()
         self.catalogue = yaml.safe_load(self.saved)
         shutil.rmtree(self.repo / "build", ignore_errors=True)
         shutil.rmtree(self.repo / FEATURES, ignore_errors=True)
@@ -29,6 +31,7 @@ class CatalogueTest(InstalledRepo):
 
     def tearDown(self):
         self.catalogue_file.write_text(self.saved)
+        self.thresholds_file.write_text(self.saved_thresholds)
         shutil.rmtree(self.repo / FEATURES, ignore_errors=True)
         (self.repo / FEATURES).mkdir(parents=True)
 
@@ -116,6 +119,29 @@ class CatalogueTest(InstalledRepo):
         self.save()
         self.assertFails(self.cli("check"), "QA-S1", "measurable")
 
+    def test_hard_coded_number_fails(self):  # N4: numbers live in thresholds.properties
+        self.scenario("QA-S1")["response_measure"] = "version 2 of the API"
+        self.save()
+        self.assertFails(self.cli("check"), "QA-S1", "hard-coded")
+
+    def test_placeholder_must_be_used_by_the_verifying_check(self):  # N4
+        self.scenario("QA-S1")["response_measure"] = "0 secrets and line coverage >= {coverage.line.minimum}"
+        self.save()
+        self.assertFails(self.cli("check"), "QA-S1", "coverage.line.minimum", "not used")
+
+    def test_gherkin_measure_must_match_the_feature(self):  # N4: catalogue and feature cannot disagree
+        self.add_reliability_scenario()
+        self.save()
+        self.feature("payment.feature", PAYMENT_FEATURE)
+        self.thresholds("payment.pending.max.seconds=2")
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.thresholds("payment.pending.max.seconds=1")
+        self.assertFails(self.cli("check"), "QA-R2", "payment.feature", "1")
+
+    def thresholds(self, line):
+        self.thresholds_file.write_text(self.saved_thresholds + "\n" + line + "\n")
+
     def test_threshold_placeholder_must_exist(self):
         self.scenario("QA-M3")["response_measure"] = "line coverage >= {coverage.branch.minimum}"
         self.save()
@@ -134,6 +160,7 @@ class CatalogueTest(InstalledRepo):
     def test_gherkin_scenario_must_exist(self):
         self.add_reliability_scenario()
         self.save()
+        self.thresholds("payment.pending.max.seconds=2")
         self.assertFails(self.cli("check"), "QA-R2", "Gherkin")
         self.feature("payment.feature", PAYMENT_FEATURE)
         result = self.cli("check")
@@ -147,7 +174,8 @@ class CatalogueTest(InstalledRepo):
         self.attribute("REL")["scenarios"].append({
             "id": "QA-R2", "title": "Payment provider times out", "source": "payment provider",
             "stimulus": "does not respond", "artifact": "order placement", "environment": "normal operation",
-            "response": "the order is accepted as payment pending", "response_measure": "within 2 s",
+            "response": "the order is accepted as payment pending",
+            "response_measure": "within {payment.pending.max.seconds} s",
             "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"]})
 
     # ------------------------------------------------------------ proposed
@@ -188,6 +216,7 @@ class CatalogueTest(InstalledRepo):
     def test_report_uses_gherkin_results_for_qa_scenarios(self):
         self.add_reliability_scenario()
         self.save()
+        self.thresholds("payment.pending.max.seconds=2")
         self.feature("payment.feature", PAYMENT_FEATURE)
         passed = [{"name": "Payment provider times out", "uri": "features/payment.feature",
                    "tags": ["@reliability", "@QA-R2"], "status": "PASSED"}]

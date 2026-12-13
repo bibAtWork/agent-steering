@@ -1,11 +1,11 @@
-# Java checks, written to build/verify/results by scripts/lang/verify.sh. Format: <id> <verify|ci> <description>
+# Java checks, written to build/verify/results by scripts/lang/verify.sh. Format: <id> <verify|ci> [uses=<threshold keys>] <description>
 FF-MNT-FORMAT       verify  Spotless with google-java-format (spotlessCheck)
 FF-MNT-STYLE        verify  Checkstyle with Google checks, 0 warnings (checkstyleMain, checkstyleTest)
 FF-MNT-ARCHITECTURE verify  ArchUnit rules in src/test/java/architecture
-FF-MNT-COVERAGE     verify  JaCoCo line coverage of all code (jacocoTestCoverageVerification)
+FF-MNT-COVERAGE     verify  uses=coverage.line.minimum JaCoCo line coverage of all code (jacocoTestCoverageVerification)
 FF-FUN-TESTS        verify  JUnit tests other than architecture and acceptance tests
 FF-FUN-ACCEPTANCE   verify  Cucumber scenarios in src/test/resources/features
-FF-MNT-MUTATION     verify  PIT mutation testing of the unit tests (pitest)
+FF-MNT-MUTATION     verify  uses=mutation.score.minimum PIT mutation testing of the unit tests (pitest)
 FF-REL-NULLNESS     verify  Error Prone with NullAway on production code (compileJava)
-FF-SEC-SAST         verify  SpotBugs with FindSecBugs on production code (spotbugsMain)
+FF-SEC-SAST         verify  uses=sast.min.confidence SpotBugs with FindSecBugs on production code (spotbugsMain)
 FF-SEC-CODEQL       ci      CodeQL code scanning (job codeql in .github/workflows/verify.yml)

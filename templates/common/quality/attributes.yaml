@@ -43,6 +43,20 @@ attributes:
         response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 open CodeQL alerts
         fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
 
+      # Runtime scenario: how the product behaves under attack. Write it as Gherkin tagged @QA-S9 and
+      # put the number in thresholds.properties, for example:
+      #  - id: QA-S9
+      #    title: Repeated failed logins lock the account
+      #    source: an attacker
+      #    stimulus: tries wrong passwords for one account
+      #    artifact: login
+      #    environment: normal operation
+      #    response: the account is locked and the owner is notified
+      #    response_measure: after {login.max.failed.attempts} failed attempts
+      #    gherkin: true
+      #    fitness_functions: [FF-FUN-ACCEPTANCE]
+
+
   - id: REL
     name: Reliability
     priority: 2
@@ -56,7 +70,7 @@ attributes:
         response: the build fails before the code runs
         response_measure: 0 nullness errors
         fitness_functions: [FF-REL-NULLNESS]
-      # Behaviour under faults: write the scenario as Gherkin, tagged with its id, and run it against a
+      # Runtime behaviour under faults: write the scenario as Gherkin, tagged with its id, and run it against a
       # fault-injecting fake at the seam (docs/STEERING.md section 9), for example:
       #  - id: QA-R2
       #    title: Payment provider times out
@@ -65,7 +79,7 @@ attributes:
       #    artifact: order placement
       #    environment: normal operation
       #    response: the order is accepted as payment pending
-      #    response_measure: within 2 s
+      #    response_measure: within {payment.pending.max.seconds} s   # value in thresholds.properties
       #    gherkin: true
       #    fitness_functions: [FF-FUN-ACCEPTANCE]
 
@@ -109,6 +123,16 @@ attributes:
         response: weak tests are rejected
         response_measure: mutation score >= {mutation.score.minimum} %
         fitness_functions: [FF-MNT-MUTATION]
+      # Design-time scenario about the product (modifiability), verified by an architecture rule:
+      #  - id: QA-M9
+      #    title: A new payment provider is an adapter
+      #    source: product owner
+      #    stimulus: asks for another payment provider
+      #    artifact: order placement
+      #    environment: development
+      #    response: only a new adapter package changes
+      #    response_measure: 0 changes outside the adapter package (an architecture rule)
+      #    fitness_functions: [FF-MNT-ARCHITECTURE]
 
   # OPEN DECISION: the owner ranked security, reliability, maintainability. Functional suitability (the
   # tests and approved acceptance scenarios) is ranked after them until the architect decides.

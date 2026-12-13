@@ -30,13 +30,14 @@ spotless {
     java { googleJavaFormat() }
 }
 
+def googleChecks = resources.text.fromArchiveEntry(
+    configurations.checkstyle.filter { it.name.startsWith('checkstyle-') }, 'google_checks.xml') // lazy
+def checkstyleSuppressions = rootProject.file('config/checkstyle/suppressions.xml').absolutePath
 checkstyle {
     // Pinned: Gradle's default Checkstyle pulls in dependencies with known HIGH CVEs, which Trivy rejects.
     toolVersion = '14.5.0'
-    config = resources.text.fromArchiveEntry(
-        configurations.checkstyle.filter { it.name.startsWith('checkstyle-') }, 'google_checks.xml') // lazy
-    configProperties['org.checkstyle.google.suppressionfilter.config'] =
-        rootProject.file('config/checkstyle/suppressions.xml').absolutePath
+    config = googleChecks
+    configProperties['org.checkstyle.google.suppressionfilter.config'] = checkstyleSuppressions
     maxWarnings = 0
     maxErrors = 0
 }
@@ -85,11 +86,19 @@ spotbugs {
 }
 
 // Maintainability: mutation testing shows that the unit tests check behaviour, not only run code.
+// Locally, scripts/lang/verify.sh passes -PpitestTargetClasses with the classes changed since the
+// session base, so the Stop hook stays within its time limit. CI ignores it and mutates every class.
+def pitTests = ["${basePackage}.*".toString()] as Set
+def pitScope = System.getenv('CI') ? null : findProperty('pitestTargetClasses')?.toString()
+def pitTargets = pitScope ? (pitScope.split(',').collect { it.trim() }.findAll { it } as Set) : pitTests
+if (!pitTargets.every { it.startsWith(basePackage + '.') }) {
+    throw new GradleException("pitestTargetClasses must stay inside $basePackage: $pitTargets")
+}
 pitest {
     pitestVersion = '1.30.2'
     junit5PluginVersion = '1.2.3'
-    targetClasses = ["${basePackage}.*".toString()]
-    targetTests = ["${basePackage}.*".toString()]
+    targetClasses = pitTargets
+    targetTests = pitTests
     mutationThreshold = minimumMutationScore
     outputFormats = ['XML', 'HTML']
     timestampedReports = false
@@ -111,7 +120,10 @@ tasks.register('qualityGateSelfCheck') {
     description = 'Fails the build if a quality gate was disabled or weakened outside gradle/quality.gradle.'
 }
 
-gradle.taskGraph.whenReady {
+// Positive checks: the effective values must be exactly the gate's. They run when the task graph is
+// ready and again when qualityGateSelfCheck executes, after any whenReady hook in build.gradle; every
+// gate task must run after it.
+def gateProblems = {
     def problems = []
     gateTasks.each { name ->
         def task = tasks.findByName(name)
@@ -121,16 +133,33 @@ gradle.taskGraph.whenReady {
             problems << "task $name is disabled"
         }
     }
+    if (!sourceSets.main.java.srcDirs.contains(file('src/main/java'))) problems << 'src/main/java is not a main source folder'
+    if (!sourceSets.test.java.srcDirs.contains(file('src/test/java'))) problems << 'src/test/java is not a test source folder'
+    def expectedChecks = googleChecks.asString()
     tasks.withType(Checkstyle).each { task ->
         if (task.ignoreFailures) problems << "${task.name}.ignoreFailures is true"
         if (task.maxWarnings != 0) problems << "${task.name}.maxWarnings is ${task.maxWarnings}, must be 0"
         if (task.maxErrors != 0) problems << "${task.name}.maxErrors is ${task.maxErrors}, must be 0"
+        if (task.config?.asString() != expectedChecks) problems << "${task.name} does not use google_checks.xml"
+        if (task.configProperties?.get('org.checkstyle.google.suppressionfilter.config') != checkstyleSuppressions) {
+            problems << "${task.name} does not use config/checkstyle/suppressions.xml"
+        }
     }
     tasks.withType(Test).each { task ->
         if (task.ignoreFailures) problems << "${task.name}.ignoreFailures is true"
         if (!task.excludes.isEmpty()) problems << "${task.name} excludes ${task.excludes}"
+        if (!task.includes.isEmpty()) problems << "${task.name} only includes ${task.includes}"
         if (!task.filter.excludePatterns.isEmpty()) problems << "${task.name} filter excludes ${task.filter.excludePatterns}"
         if (!task.filter.includePatterns.isEmpty()) problems << "${task.name} filter only includes ${task.filter.includePatterns}"
+        def platform = task.options
+        if (platform.hasProperty('includeTags') && (platform.includeTags || platform.excludeTags ||
+                platform.includeEngines || platform.excludeEngines)) {
+            problems << "${task.name} filters JUnit tags or engines"
+        }
+    }
+    def test = tasks.test
+    if (!test.testClassesDirs.files.containsAll(sourceSets.test.output.classesDirs.files)) {
+        problems << 'test does not run the compiled test classes'
     }
     def verification = tasks.jacocoTestCoverageVerification
     if (!verification.violationRules.failOnViolation) problems << 'coverage violations do not fail the build'
@@ -147,23 +176,58 @@ gradle.taskGraph.whenReady {
     if (!errorprone.ignoreSuppressionAnnotations.get()) problems << 'Error Prone honours suppression annotations'
     if (errorprone.excludedPaths.isPresent()) problems << "Error Prone excludes ${errorprone.excludedPaths.get()}"
     if (errorprone.checks.get()['NullAway']?.name() != 'ERROR') problems << 'NullAway is not an error'
+    if (errorprone.checks.getOrElse([:]).any { it.value.name() == 'OFF' }) problems << 'an Error Prone check is switched off'
+    if (errorprone.checkOptions.getOrElse([:])['NullAway:AnnotatedPackages'] != basePackage) {
+        problems << "NullAway:AnnotatedPackages is not $basePackage"
+    }
+    if (errorprone.errorproneArgs.getOrElse([]) || !errorprone.errorproneArgumentProviders.isEmpty()) {
+        problems << 'Error Prone gets extra arguments'
+    }
     def spotbugsMain = tasks.spotbugsMain
     if (spotbugsMain.ignoreFailures) problems << 'spotbugsMain.ignoreFailures is true'
     if (spotbugsMain.reportLevel.get() != sastConfidence) problems << "spotbugsMain.reportLevel is not $sastConfidence"
+    if (spotbugsMain.effort.get() != spotbugsEnum('Effort', 'MAX')) problems << 'spotbugsMain.effort is not MAX'
     if (spotbugsMain.excludeFilter.getOrNull()?.asFile != rootProject.file('config/spotbugs/exclude.xml')) {
         problems << 'spotbugsMain uses another exclude filter than config/spotbugs/exclude.xml'
     }
-    if (tasks.pitest.mutationThreshold.getOrElse(0) < minimumMutationScore) {
-        problems << "pitest.mutationThreshold is below $minimumMutationScore"
+    if (spotbugsMain.includeFilter.isPresent() || spotbugsMain.baselineFile.isPresent()) {
+        problems << 'spotbugsMain uses an include filter or a baseline'
     }
+    if (spotbugsMain.onlyAnalyze.getOrElse([]) || spotbugsMain.omitVisitors.getOrElse([]) ||
+            spotbugsMain.visitors.getOrElse([]) || spotbugsMain.extraArgs.getOrElse([])) {
+        problems << 'spotbugsMain limits the analysis (onlyAnalyze, visitors or extra arguments)'
+    }
+    def pit = tasks.pitest
+    if (pit.mutationThreshold.getOrElse(0) < minimumMutationScore) problems << "pitest.mutationThreshold is below $minimumMutationScore"
+    if (pit.targetClasses.getOrElse([] as Set) != pitTargets) problems << "pitest.targetClasses is not $pitTargets"
+    if (pit.targetTests.getOrElse([] as Set) != pitTests) problems << "pitest.targetTests is not $pitTests"
+    if (pit.excludedClasses.getOrElse([] as Set) || pit.excludedMethods.getOrElse([] as Set) ||
+            pit.excludedTestClasses.getOrElse([] as Set) || pit.avoidCallsTo.getOrElse([] as Set) ||
+            pit.mutators.getOrElse([] as Set) || pit.features.getOrElse([])) {
+        problems << 'pitest excludes code or tests, or changes the default mutators or features'
+    }
+    problems
+}
+def failIfWeakened = { List problems ->
     if (problems) {
         throw new GradleException('Quality gate weakened. Only humans change gates, in gradle/quality.gradle:\n - ' +
             problems.join('\n - '))
     }
 }
+gradle.taskGraph.whenReady { failIfWeakened(gateProblems()) }
+tasks.named('qualityGateSelfCheck') { doLast { failIfWeakened(gateProblems()) } }
+gateTasks.each { name -> tasks.named(name) { mustRunAfter 'qualityGateSelfCheck' } }
 
 // Coverage applies to all code: the verification must measure every main class.
 def mainClasses = sourceSets.main.output.classesDirs
+tasks.named('spotbugsMain') {
+    doFirst { task ->
+        def missing = mainClasses.asFileTree.files - (task.classes?.asFileTree?.files ?: [] as Set)
+        if (!missing.isEmpty()) {
+            throw new GradleException("SpotBugs skips ${missing.size()} main class file(s), e.g. ${missing.first()}")
+        }
+    }
+}
 tasks.named('jacocoTestCoverageVerification') {
     def measured = classDirectories
     doFirst {

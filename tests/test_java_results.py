@@ -101,6 +101,13 @@ class JavaResultsTest(unittest.TestCase):
         self.assertTrue(results["FF-SEC-SAST"].startswith("fail spotbugsMain failed"))
         self.assertTrue(results["FF-REL-NULLNESS"].startswith("fail compileJava failed"))
 
+    def test_no_source_on_test_or_coverage_fails(self):  # N3
+        log = LOG_OK.replace("> Task :test\n", "> Task :test NO-SOURCE\n").replace(
+            "> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification NO-SOURCE")
+        results = self.run_results(log)
+        self.assertIn("no-source", results["FF-FUN-TESTS"])
+        self.assertTrue(results["FF-MNT-COVERAGE"].startswith("fail"))
+
     def test_test_task_not_run_fails_test_checks(self):
         results = self.run_results(LOG_OK.replace("> Task :test\n", ""))
         for check in ("FF-MNT-ARCHITECTURE", "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"):
@@ -112,6 +119,12 @@ class JavaResultsTest(unittest.TestCase):
         results = self.run_results()
         self.assertIn("broken()", results["FF-FUN-TESTS"])
         self.assertIn("LAYERS", results["FF-MNT-ARCHITECTURE"])
+
+    def test_vacuous_then_steps_fail_acceptance(self):  # N5
+        self.case("architecture.StepDefinitionTest", "THEN_STEPS_ASSERT", failed=True)
+        results = self.run_results()
+        self.assertIn("assert nothing", results["FF-FUN-ACCEPTANCE"])
+        self.assertTrue(results["FF-MNT-ARCHITECTURE"].startswith("fail"))
 
     def test_failing_scenario(self):
         failing = [dict(m) for m in MESSAGES]

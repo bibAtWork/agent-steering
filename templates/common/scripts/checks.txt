@@ -1,5 +1,5 @@
-# Language-independent checks. Format: <check id> <verify|ci> <description>
+# Language-independent checks. Format: <check id> <verify|ci> [uses=<threshold keys>] <description>
 # verify = run by scripts/verify.sh, which must write build/verify/results/<check id>; ci = runs in CI only.
 # Each check must serve a scenario in quality/attributes.yaml, and each scenario needs a check.
 FF-SEC-SECRETS      verify  Trivy secret scan (scripts/security.sh)
-FF-SEC-DEPENDENCIES verify  Trivy vulnerability and misconfiguration scan (scripts/security.sh)
+FF-SEC-DEPENDENCIES verify  uses=security.trivy.severity Trivy vulnerability and misconfiguration scan (scripts/security.sh)
