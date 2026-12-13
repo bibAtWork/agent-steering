@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs templates/java-gradle into a fresh repository holding the sample project and runs verify.sh.
-# Needs JDK 21, Gradle (only to generate the wrapper), Trivy, Python 3, and network access to
+# Needs JDK 21, Gradle (only to generate the wrapper), Trivy, Python 3 with PyYAML, and network access to
 # Maven Central and the Gradle plugin portal.
 # Usage: tests/sample/run.sh [work-folder]
 set -euo pipefail
@@ -21,10 +21,20 @@ cp -R "$wrapper/gradlew" "$wrapper/gradlew.bat" "$wrapper/gradle" .
 
 echo "== install"
 bash "$repo/templates/install.sh" java-gradle . sample-owner
-if [ -d "$template/example/architect" ]; then
-  echo "== architect-approved files (catalogue, features)"
-  (cd "$template/example/architect" && tar cf - .) | tar xf -
-fi
+echo "== architect-approved files: features and catalogue additions"
+(cd "$template/example/architect" && tar cf - --exclude=./quality .) | tar xf -
+cat "$template/example/architect/quality/thresholds.add.properties" >>quality/thresholds.properties
+python3 - "$template/example/architect/quality/attributes.add.yaml" quality/attributes.yaml <<'PY'
+import sys, yaml
+additions, target = (yaml.safe_load(open(name)) for name in sys.argv[1:])
+existing = {attribute["id"]: attribute for attribute in target["attributes"]}
+for attribute in additions["attributes"]:
+    if attribute["id"] in existing:
+        existing[attribute["id"]]["scenarios"] += attribute["scenarios"]
+    else:
+        target["attributes"].append(attribute)
+yaml.safe_dump(target, open(sys.argv[2], "w"), sort_keys=False)
+PY
 # Maven Central rate-limits CI runners (HTTP 429): retry resolution with backoff.
 # Gradle's own HTTP retries, for this sample only.
 printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=4 \
@@ -54,4 +64,16 @@ while IFS= read -r weakening; do
   echo "detected: $weakening"
 done <"$template/example/weakened-gates.txt"
 cp "$work/build.gradle.orig" build.gradle
+
+echo "== a Then step that asserts nothing must fail (N5)"
+vacuous=src/test/java/com/example/bdd/VacuousSteps.java
+printf '%s\n' 'package com.example.bdd;' '' 'import io.cucumber.java.en.Then;' '' 'public class VacuousSteps {' \
+  '  @Then("nothing is checked")' '  public void nothingIsChecked() {}' '}' >"$vacuous"
+if ./gradlew -q test --tests architecture.StepDefinitionTest >"$work/vacuous.log" 2>&1; then
+  echo "NOT DETECTED: empty Then step" >&2
+  exit 1
+fi
+grep -q 'asserts nothing' "$work/vacuous.log" build/test-results/test/*.xml || { cat "$work/vacuous.log" >&2; exit 1; }
+rm "$vacuous"
+echo "detected: empty Then step"
 echo "== sample passed"

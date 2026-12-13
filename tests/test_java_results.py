@@ -1,0 +1,131 @@
+"""Tests for templates/java-gradle/scripts/lang/results.py with synthetic Gradle, JUnit and Cucumber output."""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "templates/java-gradle/scripts/lang/results.py"
+
+LOG_OK = """> Task :qualityGateSelfCheck UP-TO-DATE
+> Task :spotlessJavaCheck
+> Task :spotlessCheck
+> Task :checkstyleMain
+> Task :checkstyleTest
+> Task :test
+> Task :jacocoTestCoverageVerification
+BUILD SUCCESSFUL
+"""
+
+JUNIT = """<testsuite name="{cls}">
+  <testcase classname="{cls}" name="{name}">{failure}</testcase>
+</testsuite>"""
+
+MESSAGES = [
+    {"gherkinDocument": {"feature": {"name": "Placing an order"}}},
+    {"pickle": {"id": "p1", "name": "Payment provider times out", "uri": "features/order.feature",
+                "tags": [{"name": "@reliability"}, {"name": "@QA-R1"}]}},
+    {"testCase": {"id": "c1", "pickleId": "p1"}},
+    {"testCaseStarted": {"id": "s1", "testCaseId": "c1"}},
+    {"testStepFinished": {"testCaseStartedId": "s1", "testStepResult": {"status": "PASSED"}}},
+]
+
+
+class JavaResultsTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="results-test-"))
+        (self.root / "scripts/lang").mkdir(parents=True)
+        shutil.copy(SCRIPT, self.root / "scripts/lang/results.py")
+        self.junit = self.root / "build/test-results/test"
+        self.junit.mkdir(parents=True)
+        self.case("architecture.ArchitectureTest", "NO_PACKAGE_CYCLES")
+        self.case("com.example.OrderTest", "newOrderIsNew()")
+        self.case("Placing an order", "Payment provider times out")
+        self.messages(MESSAGES)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def case(self, cls, name, failed=False):
+        failure = "<failure message='boom'/>" if failed else ""
+        (self.junit / f"TEST-{cls}-{len(list(self.junit.iterdir()))}.xml").write_text(
+            JUNIT.format(cls=cls, name=name, failure=failure))
+
+    def messages(self, envelopes):
+        folder = self.root / "build/cucumber"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "run.ndjson").write_text("\n".join(json.dumps(e) for e in envelopes) + "\n")
+
+    def run_results(self, log=LOG_OK):
+        (self.root / "gradle.log").write_text(log)
+        subprocess.run([sys.executable, str(self.root / "scripts/lang/results.py"), str(self.root / "gradle.log")],
+                       check=True)
+        folder = self.root / "build/verify/results"
+        return {path.name: path.read_text().strip() for path in folder.iterdir()}
+
+    def test_all_pass(self):
+        results = self.run_results()
+        self.assertTrue(all(value.startswith("pass") for value in results.values()), results)
+        self.assertEqual(set(results), {"FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-MNT-COVERAGE", "FF-MNT-ARCHITECTURE",
+                                        "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"})
+        gherkin = json.loads((self.root / "build/verify/gherkin.json").read_text())
+        self.assertEqual(gherkin[0]["tags"], ["@reliability", "@QA-R1"])
+        self.assertEqual(gherkin[0]["status"], "PASSED")
+        self.assertIn("pass 1 tests", results["FF-FUN-TESTS"])  # acceptance case not counted twice
+
+    def test_failed_and_skipped_tasks(self):
+        log = LOG_OK.replace("> Task :checkstyleTest", "> Task :checkstyleTest FAILED").replace(
+            "> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification SKIPPED")
+        results = self.run_results(log)
+        self.assertTrue(results["FF-MNT-STYLE"].startswith("fail checkstyleTest failed"))
+        self.assertTrue(results["FF-MNT-COVERAGE"].startswith("fail"))
+        self.assertTrue(results["FF-MNT-FORMAT"].startswith("pass"))
+
+    def test_coverage_detail(self):
+        log = LOG_OK.replace("> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification FAILED")
+        log += "Rule violated for bundle sample: lines covered ratio is 0.61, but expected minimum is 0.80\n"
+        self.assertIn("0.61", self.run_results(log)["FF-MNT-COVERAGE"])
+
+    def test_no_source_on_test_or_coverage_fails(self):  # N3
+        log = LOG_OK.replace("> Task :test\n", "> Task :test NO-SOURCE\n").replace(
+            "> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification NO-SOURCE")
+        results = self.run_results(log)
+        self.assertIn("no-source", results["FF-FUN-TESTS"])
+        self.assertTrue(results["FF-MNT-COVERAGE"].startswith("fail"))
+
+    def test_test_task_not_run_fails_test_checks(self):
+        results = self.run_results(LOG_OK.replace("> Task :test\n", ""))
+        for check in ("FF-MNT-ARCHITECTURE", "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"):
+            self.assertIn("did not run", results[check])
+
+    def test_failing_unit_and_architecture_tests(self):
+        self.case("com.example.OrderTest", "broken()", failed=True)
+        self.case("architecture.ArchitectureTest", "LAYERS", failed=True)
+        results = self.run_results()
+        self.assertIn("broken()", results["FF-FUN-TESTS"])
+        self.assertIn("LAYERS", results["FF-MNT-ARCHITECTURE"])
+
+    def test_vacuous_then_steps_fail_acceptance(self):  # N5
+        self.case("architecture.StepDefinitionTest", "THEN_STEPS_ASSERT", failed=True)
+        results = self.run_results()
+        self.assertIn("assert nothing", results["FF-FUN-ACCEPTANCE"])
+        self.assertTrue(results["FF-MNT-ARCHITECTURE"].startswith("fail"))
+
+    def test_failing_scenario(self):
+        failing = [dict(m) for m in MESSAGES]
+        failing[-1] = {"testStepFinished": {"testCaseStartedId": "s1", "testStepResult": {"status": "FAILED"}}}
+        self.messages(failing)
+        results = self.run_results()
+        self.assertIn("Payment provider times out", results["FF-FUN-ACCEPTANCE"])
+        gherkin = json.loads((self.root / "build/verify/gherkin.json").read_text())
+        self.assertEqual(gherkin[0]["status"], "FAILED")
+
+    def test_missing_cucumber_output_fails_acceptance(self):
+        shutil.rmtree(self.root / "build/cucumber")
+        self.assertIn("no Cucumber messages", self.run_results()["FF-FUN-ACCEPTANCE"])
+
+
+if __name__ == "__main__":
+    unittest.main()

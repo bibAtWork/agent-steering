@@ -7,6 +7,10 @@ block gradle/quality.gradle
 block gradle/wrapper/
 block gradlew
 block gradlew.bat
+block src/test/java/bdd/
 ask   src/test/java/architecture/
 ask   src/test/resources/archunit.properties
 ask   archunit_store/
+# feature: approved Gherkin features (architect/product owner). Agents may only add new files tagged @proposed
+# at feature level and edit those; anything else is treated as "ask".
+feature src/test/resources/features/

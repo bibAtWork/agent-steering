@@ -14,6 +14,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.13' }
+      - run: python3 -m pip install pyyaml==6.0.3
       - name: Install Trivy (pinned release, checksum-verified)
         env:
           TRIVY_VERSION: 0.77.0
@@ -25,3 +28,6 @@ jobs:
           mkdir -p trivy-bin && tar xzf trivy.tgz -C trivy-bin trivy
           echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
       - run: ./scripts/verify.sh
+      - name: Reject scenarios not yet approved (@proposed) on the default branch
+        if: github.ref_name == github.event.repository.default_branch || github.base_ref == github.event.repository.default_branch
+        run: python3 scripts/quality/catalogue.py proposed
