@@ -55,6 +55,17 @@ class SarifGateTest(unittest.TestCase):
     def test_accepted_suppressions_are_ignored(self):
         self.assertEqual(self.gate([finding("java/sql-injection", suppressed=True)]).returncode, 0)
 
+    def test_suppression_without_status_counts_unless_in_source(self):  # round 3 (#11)
+        external = finding("java/sql-injection")
+        external["suppressions"] = [{"kind": "external"}]
+        self.assertEqual(self.gate([external]).returncode, 1)
+        in_source = finding("java/sql-injection")
+        in_source["suppressions"] = [{"kind": "inSource"}]  # verify.sh requires a written reason in the code
+        self.assertEqual(self.gate([in_source]).returncode, 0)
+        rejected = finding("java/sql-injection")
+        rejected["suppressions"] = [{"kind": "external", "status": "rejected"}]
+        self.assertEqual(self.gate([rejected]).returncode, 1)
+
     def test_missing_sarif_fails(self):
         with tempfile.TemporaryDirectory() as folder:
             result = subprocess.run([sys.executable, str(SCRIPT), folder, "7.0"], capture_output=True, text=True)

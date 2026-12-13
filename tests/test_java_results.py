@@ -26,11 +26,25 @@ JUNIT = """<testsuite name="{cls}">
   <testcase classname="{cls}" name="{name}">{failure}</testcase>
 </testsuite>"""
 
+STEPS = """package com.example.bdd;
+
+public class OrderSteps {{
+  @{keyword}("the order is {{string}} within {{int}} s")
+  public void theOrderIsWithin(String status, int seconds) {{
+  }}
+}}
+"""
+
 MESSAGES = [
     {"gherkinDocument": {"feature": {"name": "Placing an order"}}},
     {"pickle": {"id": "p1", "name": "Payment provider times out", "uri": "features/order.feature",
-                "tags": [{"name": "@reliability"}, {"name": "@QA-R1"}]}},
-    {"testCase": {"id": "c1", "pickleId": "p1"}},
+                "tags": [{"name": "@reliability"}, {"name": "@QA-R1"}],
+                "steps": [{"id": "ps1", "text": "the order is \"payment pending\" within 2 s", "type": "Outcome"}]}},
+    {"stepDefinition": {"id": "sd1", "pattern": {"source": "the order is {string} within {int} s"},
+                        "sourceReference": {"javaMethod": {"className": "com.example.bdd.OrderSteps",
+                                                           "methodName": "theOrderIsWithin"}}}},
+    {"testCase": {"id": "c1", "pickleId": "p1",
+                  "testSteps": [{"id": "ts1", "pickleStepId": "ps1", "stepDefinitionIds": ["sd1"]}]}},
     {"testCaseStarted": {"id": "s1", "testCaseId": "c1"}},
     {"testStepFinished": {"testCaseStartedId": "s1", "testStepResult": {"status": "PASSED"}}},
 ]
@@ -47,12 +61,18 @@ class JavaResultsTest(unittest.TestCase):
         self.case("com.example.OrderTest", "newOrderIsNew()")
         self.case("Placing an order", "Payment provider times out")
         self.messages(MESSAGES)
+        self.steps("Then")
+
+    def steps(self, keyword):
+        source = self.root / "src/test/java/com/example/bdd/OrderSteps.java"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text(STEPS.format(keyword=keyword))
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def case(self, cls, name, failed=False):
-        failure = "<failure message='boom'/>" if failed else ""
+    def case(self, cls, name, failed=False, skipped=False):
+        failure = "<failure message='boom'/>" if failed else "<skipped/>" if skipped else ""
         (self.junit / f"TEST-{cls}-{len(list(self.junit.iterdir()))}.xml").write_text(
             JUNIT.format(cls=cls, name=name, failure=failure))
 
@@ -134,6 +154,38 @@ class JavaResultsTest(unittest.TestCase):
         results = self.run_results()
         self.assertIn("assert nothing", results["FF-FUN-ACCEPTANCE"])
         self.assertTrue(results["FF-MNT-ARCHITECTURE"].startswith("fail"))
+
+    def test_skipped_tests_are_visible_and_not_all(self):  # round 3 (#6)
+        self.case("com.example.OrderTest", "disabledOne()", skipped=True)
+        results = self.run_results()
+        self.assertIn("1 skipped", results["FF-FUN-TESTS"])
+        self.assertTrue(results["FF-FUN-TESTS"].startswith("pass 1 tests"))
+        shutil.rmtree(self.junit)
+        self.junit.mkdir()
+        self.case("architecture.ArchitectureTest", "NO_PACKAGE_CYCLES")
+        self.case("com.example.OrderTest", "a()", skipped=True)
+        self.assertTrue(self.run_results()["FF-FUN-TESTS"].startswith("fail"), "only skipped tests ran")
+
+    def test_style_check_with_nothing_to_check_fails_when_there_is_code(self):  # round 3 (#9)
+        log = LOG_OK.replace("> Task :checkstyleMain\n", "> Task :checkstyleMain NO-SOURCE\n")
+        self.assertTrue(self.run_results(log)["FF-MNT-STYLE"].startswith("pass"), "no main code: nothing to check")
+        main = self.root / "src/main/java/com/example/A.java"
+        main.parent.mkdir(parents=True)
+        main.write_text("class A {}\n")
+        self.assertIn("no-source", self.run_results(log)["FF-MNT-STYLE"])
+
+    def test_then_step_implemented_by_another_keyword_fails(self):  # round 3 (#10)
+        self.assertTrue(self.run_results()["FF-FUN-ACCEPTANCE"].startswith("pass"))
+        self.steps("Given")
+        result = self.run_results()["FF-FUN-ACCEPTANCE"]
+        self.assertTrue(result.startswith("fail"), result)
+        self.assertIn("@Given", result)
+
+    def test_then_steps_need_step_types(self):  # round 3 (#10): fail closed on old Cucumber messages
+        old = [dict(m) for m in MESSAGES]
+        old[1] = {"pickle": dict(MESSAGES[1]["pickle"], steps=[{"id": "ps1", "text": "x"}])}
+        self.messages(old)
+        self.assertIn("step types", self.run_results()["FF-FUN-ACCEPTANCE"])
 
     def test_failing_scenario(self):
         failing = [dict(m) for m in MESSAGES]
