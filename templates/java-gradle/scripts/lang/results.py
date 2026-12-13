@@ -106,8 +106,15 @@ def main():
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         log = handle.read()
     outcomes = task_outcomes(log)
+    scope = os.environ.get("PITEST_SCOPE", "all")
     for check, tasks in TASK_CHECKS.items():
-        record(check, task_result(tasks, outcomes, log))
+        if check == "FF-MNT-MUTATION" and scope == "none":
+            record(check, "pass no production class changed since the session base (CI mutates every class)")
+            continue
+        result = task_result(tasks, outcomes, log)
+        if check == "FF-MNT-MUTATION" and scope == "changed":
+            result += " (changed classes only; CI mutates every class)"
+        record(check, result)
 
     test_outcome = outcomes.get("test")
     if test_outcome is None or test_outcome in ("SKIPPED", "NO-SOURCE"):

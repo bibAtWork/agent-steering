@@ -101,6 +101,15 @@ class JavaResultsTest(unittest.TestCase):
         self.assertTrue(results["FF-SEC-SAST"].startswith("fail spotbugsMain failed"))
         self.assertTrue(results["FF-REL-NULLNESS"].startswith("fail compileJava failed"))
 
+    def test_local_mutation_scope_is_reported(self):  # N6
+        import os
+        os.environ["PITEST_SCOPE"] = "none"
+        try:
+            results = self.run_results(LOG_OK.replace("> Task :pitest\n", ""))
+        finally:
+            del os.environ["PITEST_SCOPE"]
+        self.assertTrue(results["FF-MNT-MUTATION"].startswith("pass no production class changed"))
+
     def test_no_source_on_test_or_coverage_fails(self):  # N3
         log = LOG_OK.replace("> Task :test\n", "> Task :test NO-SOURCE\n").replace(
             "> Task :jacocoTestCoverageVerification", "> Task :jacocoTestCoverageVerification NO-SOURCE")
