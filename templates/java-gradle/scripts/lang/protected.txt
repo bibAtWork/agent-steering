@@ -3,7 +3,8 @@
 #   ask:   an architect may approve in a Claude Code session after an ADR (Kiro blocks these).
 # The language-independent paths are in scripts/agent-hooks/guard.py.
 block config/
-block gradle/
+block gradle/quality.gradle
+block gradle/wrapper/
 block gradlew
 block gradlew.bat
 ask   src/test/java/architecture/
