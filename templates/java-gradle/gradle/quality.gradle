@@ -66,6 +66,8 @@ dependencies {
 
 // Reliability: nullness errors in production code fail compilation. Suppression annotations are ignored
 // (OPEN DECISION, like in-code Checkstyle suppressions): reviewed exceptions need a human change here.
+// OPEN DECISION: Error Prone warnings are reported but do not fail the build (no -Werror); its errors and
+// NullAway do.
 tasks.withType(JavaCompile).configureEach {
     options.errorprone.disableWarningsInGeneratedCode = true
     options.errorprone.ignoreSuppressionAnnotations = true
