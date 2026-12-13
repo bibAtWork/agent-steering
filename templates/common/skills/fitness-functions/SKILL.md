@@ -8,6 +8,11 @@ Source of truth: `quality/attributes.yaml`, owned by the architect. Per quality 
 
 `./scripts/verify.sh` enforces "no quality attribute without a check, no check without a quality attribute" and prints a pass/fail summary per attribute, by priority.
 
+## Who decides a threshold
+- **Harness-wide (project-independent), already decided:** security severities (Trivy must include `CRITICAL,HIGH`; SpotBugs confidence `MEDIUM`, or `LOW`; CodeQL security severity `7.0` or lower), line coverage of all code at least `0.70`, mutation score at least `70`. The limits are in `scripts/quality/policy.txt` and `scripts/lang/policy.txt` (human-only); verify fails if `quality/thresholds.properties` loosens one. A project may tighten them. Do not ask the user about these values, and never propose loosening them.
+- **Project-specific: the project must decide.** Every other number: runtime measures in quality attribute scenarios (latency, timeouts, retry limits, availability, ...), raising a harness-wide value, and the rank of functional suitability (default 4, after security, reliability, maintainability). Only the project's architect decides these, recorded in an ADR in `docs/adr/`. You may propose a value with your reasoning; never pick one yourself.
+- **Not decided yet:** put a `# PLACEHOLDER` line directly above the key. Verify then passes with a warning per placeholder. List every placeholder in your final summary. The architect removes the line after the ADR. Harness-wide keys cannot be placeholders.
+
 ## Writing a quality attribute scenario
 Most scenarios the architect steers the product with describe runtime behaviour, not the development process.
 1. Six parts (SEI): source (who or what), stimulus (what happens), artifact (which part), environment (when: normal operation, overload, failure, development), response (what the system does), response measure (how much, how fast, how often).
@@ -34,6 +39,6 @@ Investigating a failure: the summary names the scenario and the check. Fix the c
 
 Adding a check or scenario:
 1. State the scenario with a measurable response measure, and why it matters. Propose the catalogue change; the architect approves it (Claude Code asks, Kiro blocks the edit).
-2. A new threshold needs an ADR in `docs/adr/` and goes into `quality/thresholds.properties`.
+2. A new threshold is project-specific (see "Who decides a threshold"): it needs an ADR in `docs/adr/` and goes into `quality/thresholds.properties`, marked `# PLACEHOLDER` until the architect has decided it.
 3. Automate it with the closest existing tool. Show that it fails on a violating example.
 4. Registering and wiring the check (`scripts/`, build quality config) is human-only: give the user the change. Fast checks run in `verify.sh`; slow ones (load, chaos) run in the pipeline and are registered as `ci`.
