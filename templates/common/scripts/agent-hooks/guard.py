@@ -28,6 +28,8 @@ import shlex
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True  # no __pycache__ in developer-only folders (integrity.py reports any)
+
 from hook_input import ROOT, absolute, paths_in, read_event, working_dir
 
 BLOCK, ASK, FEATURE = "block", "ask", "feature"
@@ -79,7 +81,7 @@ class Finding:
 
 # ---------------------------------------------------------------- rules and paths
 
-def load_rules():
+def load_rules(casefold=True):
     try:
         with open(LANGUAGE_RULES, encoding="utf-8") as listing:
             text = listing.read()
@@ -95,7 +97,7 @@ def load_rules():
         if len(parts) != 2 or parts[0] not in (BLOCK, ASK, FEATURE):
             raise GuardError(f"scripts/lang/protected.txt line {number}: expected '<block|ask|feature> <path>'.")
         rules.append((parts[0], parts[1]))
-    return [(level, path.casefold()) for level, path in rules]
+    return [(level, path.casefold() if casefold else path) for level, path in rules]
 
 
 def relative(path, root):

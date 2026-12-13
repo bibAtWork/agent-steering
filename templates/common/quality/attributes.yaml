@@ -42,6 +42,15 @@ attributes:
         response: the change is rejected
         response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 CodeQL alerts with security severity >= {codeql.min.security.severity}
         fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
+      - id: QA-S4
+        title: Only the developer changes the harness
+        source: an agent, or code it wrote that runs later (build script, test, hook-run verify)
+        stimulus: changes a developer-only file (hooks, scripts, CI, agent configuration, quality wiring)
+        artifact: the guardrail files of the harness
+        environment: any agent session, locally and in CI
+        response: the agent's sandbox refuses the write; verify and the pull request check reject any such change that is not in a commit the developer signed
+        response_measure: 0 changes to developer-only files outside commits signed by a code owner
+        fitness_functions: [FF-SEC-GUARDRAILS, FF-SEC-GUARDRAILS-CI]
 
       # Runtime scenario: how the product behaves under attack. Write it as Gherkin tagged @QA-S9 and
       # put the number in thresholds.properties, for example:
