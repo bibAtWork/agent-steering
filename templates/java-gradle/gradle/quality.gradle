@@ -135,12 +135,40 @@ def gateProblems = {
     }
     if (!sourceSets.main.java.srcDirs.contains(file('src/main/java'))) problems << 'src/main/java is not a main source folder'
     if (!sourceSets.test.java.srcDirs.contains(file('src/test/java'))) problems << 'src/test/java is not a test source folder'
+    // Everything the gates check: no code may live where no gate looks (round 3, #9).
+    if (sourceSets.names as Set != ['main', 'test'] as Set) {
+        problems << "source sets ${sourceSets.names - ['main', 'test']} are not covered by the gates"
+    }
+    if (!rootProject.subprojects.isEmpty()) problems << 'subprojects are not covered by the gates of this template'
+    if (project.group.toString() != basePackage) problems << "group changed from $basePackage to ${project.group}"
+    def basePath = basePackage.replace('.', '/') + '/'
+    sourceSets.main.java.srcDirs.each { folder ->
+        fileTree(folder).matching { include '**/*.java' }.files.each { source ->
+            def relative = folder.toPath().relativize(source.toPath()).toString().replace(File.separator, '/')
+            if (!relative.startsWith(basePath)) problems << "$relative is outside $basePackage, which NullAway, PIT and ArchUnit check"
+        }
+    }
+    def spotlessJava = tasks.spotlessJava
+    def javaSources = fileTree('src').matching { include '**/*.java' }.files
+    if (!spotlessJava.target.files.containsAll(javaSources)) problems << 'Spotless does not format every Java file in src/'
+    def ratchet = spotlessJava.ratchetSha  // all zeros when no ratchetFrom is set
+    if (ratchet != null && ratchet.name() != '0' * 40) problems << 'Spotless only checks files changed since a ratchet'
+    try {
+        def steps = spotlessJava.stepsInternalRoundtrip.steps*.name
+        if (!steps.contains('google-java-format')) problems << "Spotless does not run google-java-format: $steps"
+        if (steps.any { it.toLowerCase().contains('toggle') || it.toLowerCase().contains('fence') }) {
+            problems << 'Spotless lets code switch formatting off (toggleOffOn)'
+        }
+    } catch (Exception error) {
+        problems << "cannot read the Spotless steps (${error.class.simpleName}); fail closed"
+    }
     def expectedChecks = googleChecks.asString()
     tasks.withType(Checkstyle).each { task ->
         if (task.ignoreFailures) problems << "${task.name}.ignoreFailures is true"
         if (task.maxWarnings != 0) problems << "${task.name}.maxWarnings is ${task.maxWarnings}, must be 0"
         if (task.maxErrors != 0) problems << "${task.name}.maxErrors is ${task.maxErrors}, must be 0"
         if (task.config?.asString() != expectedChecks) problems << "${task.name} does not use google_checks.xml"
+        if (!task.includes.isEmpty() || !task.excludes.isEmpty()) problems << "${task.name} filters its source files"
         if (task.configProperties?.get('org.checkstyle.google.suppressionfilter.config') != checkstyleSuppressions) {
             problems << "${task.name} does not use config/checkstyle/suppressions.xml"
         }
@@ -169,6 +197,11 @@ def gateProblems = {
                 it.minimum >= minimumLineCoverage }
     }
     if (!enforced) problems << "no enabled LINE coverage rule with minimum >= $minimumLineCoverage for all classes"
+    def measuredFolders = verification.classDirectories.files
+    if (!sourceSets.main.output.files.containsAll(measuredFolders) ||
+            !measuredFolders.containsAll(sourceSets.main.output.classesDirs.files)) {
+        problems << 'coverage does not measure exactly the main classes'
+    }
     def errorprone = tasks.compileJava.options.errorprone
     if (!errorprone.enabled.get()) problems << 'Error Prone is disabled for compileJava'
     if (errorprone.disableAllChecks.get()) problems << 'Error Prone disableAllChecks is set'
@@ -200,6 +233,13 @@ def gateProblems = {
     if (pit.mutationThreshold.getOrElse(0) < minimumMutationScore) problems << "pitest.mutationThreshold is below $minimumMutationScore"
     if (pit.targetClasses.getOrElse([] as Set) != pitTargets) problems << "pitest.targetClasses is not $pitTargets"
     if (pit.targetTests.getOrElse([] as Set) != pitTests) problems << "pitest.targetTests is not $pitTests"
+    // PIT counts a timed-out mutant as killed: no lower timeouts, no other engine, no skipped tests.
+    if (pit.timeoutFactor.isPresent() || pit.timeoutConstInMillis.isPresent() || pit.mutationEngine.isPresent() ||
+            pit.maxSurviving.isPresent() || pit.skipFailingTests.getOrElse(false) ||
+            pit.includedGroups.getOrElse([] as Set) || pit.excludedGroups.getOrElse([] as Set) ||
+            pit.includedTestMethods.getOrElse([] as Set) || pit.pluginConfiguration.getOrElse([:])) {
+        problems << 'pitest changes timeouts, the engine, the tests it runs or plugin settings'
+    }
     if (pit.excludedClasses.getOrElse([] as Set) || pit.excludedMethods.getOrElse([] as Set) ||
             pit.excludedTestClasses.getOrElse([] as Set) || pit.avoidCallsTo.getOrElse([] as Set) ||
             pit.mutators.getOrElse([] as Set) || pit.features.getOrElse([])) {
@@ -221,9 +261,11 @@ gateTasks.each { name -> tasks.named(name) { mustRunAfter 'qualityGateSelfCheck'
 def mainClasses = sourceSets.main.output.classesDirs
 tasks.named('spotbugsMain') {
     doFirst { task ->
-        def missing = mainClasses.asFileTree.files - (task.classes?.asFileTree?.files ?: [] as Set)
+        def analysed = task.classes?.asFileTree?.files ?: [] as Set
+        def missing = mainClasses.asFileTree.files - analysed
         if (!missing.isEmpty()) {
-            throw new GradleException("SpotBugs skips ${missing.size()} main class file(s), e.g. ${missing.first()}")
+            throw new GradleException("Quality gate weakened: SpotBugs skips ${missing.size()} main class file(s), " +
+                "e.g. ${missing.first()}")
         }
     }
 }
@@ -232,7 +274,8 @@ tasks.named('jacocoTestCoverageVerification') {
     doFirst {
         def missing = mainClasses.asFileTree.files - measured.asFileTree.files
         if (!missing.isEmpty()) {
-            throw new GradleException("Coverage excludes ${missing.size()} main class file(s), e.g. ${missing.first()}")
+            throw new GradleException("Quality gate weakened: coverage excludes ${missing.size()} main class " +
+                "file(s), e.g. ${missing.first()}")
         }
     }
 }
