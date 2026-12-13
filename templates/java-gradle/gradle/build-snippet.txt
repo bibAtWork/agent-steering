@@ -1,0 +1,9 @@
+// Add to build.gradle (Groovy). For build.gradle.kts use id("...") version "..." and apply(from = "gradle/quality.gradle")
+plugins {
+    id 'java'
+    id 'checkstyle'
+    id 'jacoco'
+    id 'com.diffplug.spotless' version '8.12.0'
+}
+group = 'com.example' // your base package
+apply from: 'gradle/quality.gradle'

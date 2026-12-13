@@ -1,0 +1,10 @@
+{
+  "version": "v1",
+  "hooks": [
+    { "name": "session-base", "trigger": "SessionStart", "action": { "type": "command", "command": "scripts/agent-hooks/session-start.sh" }, "timeout": 10 },
+    { "name": "guard-writes", "trigger": "PreToolUse", "matcher": "write", "action": { "type": "command", "command": "python3 scripts/agent-hooks/guard.py write" } },
+    { "name": "guard-shell", "trigger": "PreToolUse", "matcher": "shell", "action": { "type": "command", "command": "python3 scripts/agent-hooks/guard.py shell" } },
+    { "name": "format", "trigger": "PostToolUse", "matcher": "write", "action": { "type": "command", "command": "scripts/agent-hooks/format.sh" }, "timeout": 120 },
+    { "name": "verify", "trigger": "Stop", "action": { "type": "command", "command": "scripts/agent-hooks/stop-verify.sh" }, "timeout": 600 }
+  ]
+}

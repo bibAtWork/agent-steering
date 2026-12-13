@@ -1,0 +1,129 @@
+// Applied from build.gradle(.kts). Wires the quality gates; the numbers live in quality/thresholds.properties.
+// The gate protects itself: build.gradle may add dependencies and plugins, but a weakened gate fails the build.
+def thresholds = new Properties()
+rootProject.file('quality/thresholds.properties').withInputStream { thresholds.load(it) }
+def threshold = { String key ->
+    def value = thresholds.getProperty(key)
+    if (value == null || value.trim().isEmpty()) {
+        throw new GradleException("$key is missing in quality/thresholds.properties")
+    }
+    value.trim()
+}
+def minimumLineCoverage = threshold('coverage.line.minimum') as BigDecimal
+
+repositories { mavenCentral() }
+
+// Trivy reads Gradle dependencies from lock files. Must come before anything resolves a configuration.
+dependencyLocking { lockAllConfigurations() }
+
+spotless {
+    java { googleJavaFormat() }
+}
+
+def googleChecks = resources.text.fromArchiveEntry(
+    configurations.checkstyle.filter { it.name.startsWith('checkstyle-') }, 'google_checks.xml') // lazy
+def checkstyleSuppressions = rootProject.file('config/checkstyle/suppressions.xml').absolutePath
+checkstyle {
+    // Pinned: Gradle's default Checkstyle pulls in dependencies with known HIGH CVEs, which Trivy rejects.
+    toolVersion = '14.5.0'
+    config = googleChecks
+    configProperties['org.checkstyle.google.suppressionfilter.config'] = checkstyleSuppressions
+    maxWarnings = 0
+    maxErrors = 0
+}
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    violationRules { rule { limit { counter = 'LINE'; value = 'COVEREDRATIO'; minimum = minimumLineCoverage } } }
+}
+
+dependencies {
+    // Gradle 9 no longer puts the JUnit Platform launcher on the test runtime classpath.
+    testImplementation platform('org.junit:junit-bom:5.14.5')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+}
+
+test { useJUnitPlatform() }
+
+// ---------------------------------------------------------------- gate integrity
+// scripts/lang/verify.sh runs this task; it does not exist if build.gradle stops applying this file.
+def gateTasks = ['spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'test', 'jacocoTestCoverageVerification']
+tasks.register('qualityGateSelfCheck') {
+    group = 'verification'
+    description = 'Fails the build if a quality gate was disabled or weakened outside gradle/quality.gradle.'
+}
+
+// Positive checks: the effective values must be exactly the gate's. They run when the task graph is
+// ready and again when qualityGateSelfCheck executes, after any whenReady hook in build.gradle; every
+// gate task must run after it.
+def gateProblems = {
+    def problems = []
+    gateTasks.each { name ->
+        def task = tasks.findByName(name)
+        if (task == null) {
+            problems << "task $name is missing"
+        } else if (!task.enabled) {
+            problems << "task $name is disabled"
+        }
+    }
+    if (!sourceSets.main.java.srcDirs.contains(file('src/main/java'))) problems << 'src/main/java is not a main source folder'
+    if (!sourceSets.test.java.srcDirs.contains(file('src/test/java'))) problems << 'src/test/java is not a test source folder'
+    def expectedChecks = googleChecks.asString()
+    tasks.withType(Checkstyle).each { task ->
+        if (task.ignoreFailures) problems << "${task.name}.ignoreFailures is true"
+        if (task.maxWarnings != 0) problems << "${task.name}.maxWarnings is ${task.maxWarnings}, must be 0"
+        if (task.maxErrors != 0) problems << "${task.name}.maxErrors is ${task.maxErrors}, must be 0"
+        if (task.config?.asString() != expectedChecks) problems << "${task.name} does not use google_checks.xml"
+        if (task.configProperties?.get('org.checkstyle.google.suppressionfilter.config') != checkstyleSuppressions) {
+            problems << "${task.name} does not use config/checkstyle/suppressions.xml"
+        }
+    }
+    tasks.withType(Test).each { task ->
+        if (task.ignoreFailures) problems << "${task.name}.ignoreFailures is true"
+        if (!task.excludes.isEmpty()) problems << "${task.name} excludes ${task.excludes}"
+        if (!task.includes.isEmpty()) problems << "${task.name} only includes ${task.includes}"
+        if (!task.filter.excludePatterns.isEmpty()) problems << "${task.name} filter excludes ${task.filter.excludePatterns}"
+        if (!task.filter.includePatterns.isEmpty()) problems << "${task.name} filter only includes ${task.filter.includePatterns}"
+        def platform = task.options
+        if (platform.hasProperty('includeTags') && (platform.includeTags || platform.excludeTags ||
+                platform.includeEngines || platform.excludeEngines)) {
+            problems << "${task.name} filters JUnit tags or engines"
+        }
+    }
+    def test = tasks.test
+    if (!test.testClassesDirs.files.containsAll(sourceSets.test.output.classesDirs.files)) {
+        problems << 'test does not run the compiled test classes'
+    }
+    def verification = tasks.jacocoTestCoverageVerification
+    if (!verification.violationRules.failOnViolation) problems << 'coverage violations do not fail the build'
+    def enforced = verification.violationRules.rules.any { rule ->
+        rule.enabled && rule.element == 'BUNDLE' && rule.includes == ['*'] && rule.excludes.isEmpty() &&
+            rule.limits.any { it.counter == 'LINE' && it.value == 'COVEREDRATIO' && it.minimum != null &&
+                it.minimum >= minimumLineCoverage }
+    }
+    if (!enforced) problems << "no enabled LINE coverage rule with minimum >= $minimumLineCoverage for all classes"
+    problems
+}
+def failIfWeakened = { List problems ->
+    if (problems) {
+        throw new GradleException('Quality gate weakened. Only humans change gates, in gradle/quality.gradle:\n - ' +
+            problems.join('\n - '))
+    }
+}
+gradle.taskGraph.whenReady { failIfWeakened(gateProblems()) }
+tasks.named('qualityGateSelfCheck') { doLast { failIfWeakened(gateProblems()) } }
+gateTasks.each { name -> tasks.named(name) { mustRunAfter 'qualityGateSelfCheck' } }
+
+// Coverage applies to all code: the verification must measure every main class.
+def mainClasses = sourceSets.main.output.classesDirs
+tasks.named('jacocoTestCoverageVerification') {
+    def measured = classDirectories
+    doFirst {
+        def missing = mainClasses.asFileTree.files - measured.asFileTree.files
+        if (!missing.isEmpty()) {
+            throw new GradleException("Coverage excludes ${missing.size()} main class file(s), e.g. ${missing.first()}")
+        }
+    }
+}
