@@ -1,0 +1,12 @@
+# Findings the architect has accepted (architect-approvable; CODEOWNERS). scripts/security.sh reads only this
+# file, never .trivyignore or trivy.yaml from the project root. Every entry needs a statement and, where
+# possible, an expiry date. Format: https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
+# Example:
+# vulnerabilities:
+#   - id: CVE-2026-0000
+#     paths: ["gradle.lockfile"]
+#     statement: not reachable, the library is only used at build time (ADR 0007)
+#     expired_at: 2027-03-31
+vulnerabilities: []
+secrets: []
+misconfigurations: []

@@ -465,6 +465,21 @@ class SecurityTest(InstalledRepo):  # S5
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("SKIP_SECURITY", result.stderr)
 
+    def test_trivy_reads_only_architect_owned_config(self):  # round 3 (#3)
+        fake = self.tmp / "fake-bin"
+        fake.mkdir(exist_ok=True)
+        calls = self.tmp / "trivy-calls"
+        (fake / "trivy").write_text(f"#!/usr/bin/env bash\nprintf '%s|' \"$@\" >> '{calls}'\necho >> '{calls}'\n")
+        (fake / "trivy").chmod(0o755)
+        result = self.security(PATH=f"{fake}:/usr/bin:/bin")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = calls.read_text().splitlines()
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertIn("|--config||--ignorefile|quality/trivyignore.yaml|--secret-config|quality/trivy-secret.yaml|",
+                          line)
+        self.assertTrue((self.repo / "quality/trivyignore.yaml").exists())
+
     def test_opt_out_is_ignored_in_ci(self):
         self.assertNotEqual(self.security(SKIP_SECURITY="1", CI="true").returncode, 0)
 

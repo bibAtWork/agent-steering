@@ -25,13 +25,16 @@ if ! command -v trivy >/dev/null; then
   exit 1
 fi
 skip=build,target,node_modules,.gradle
+# Only architect-owned files configure Trivy: never trivy.yaml, .trivyignore or trivy-secret.yaml from the
+# project root. Accepted findings go into quality/trivyignore.yaml with a reason (architect-approvable).
+config=(--config "" --ignorefile quality/trivyignore.yaml --secret-config quality/trivy-secret.yaml)
 status=0
-if trivy fs --quiet --scanners secret --exit-code 1 --skip-dirs "$skip" .; then
+if trivy fs --quiet "${config[@]}" --scanners secret --exit-code 1 --skip-dirs "$skip" .; then
   record FF-SEC-SECRETS pass
 else
   record FF-SEC-SECRETS "fail see Trivy output above"; status=1
 fi
-if trivy fs --quiet --scanners vuln,misconfig --severity "$severity" --ignore-unfixed --exit-code 1 --skip-dirs "$skip" .; then
+if trivy fs --quiet "${config[@]}" --scanners vuln,misconfig --severity "$severity" --ignore-unfixed --exit-code 1 --skip-dirs "$skip" .; then
   record FF-SEC-DEPENDENCIES pass
 else
   record FF-SEC-DEPENDENCIES "fail see Trivy output above"; status=1
