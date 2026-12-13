@@ -55,13 +55,18 @@ class GuardError(Exception):
     pass
 
 
+FILE_SUFFIX = "Only humans edit guardrail files: ask the user. Do not work around this through the shell."
+SKIP_SUFFIX = ("Verification must run in full; only a human may skip it. "
+               "Fix the cause, or ask the user. Do not work around this.")
+
+
 class Finding:
     def __init__(self):
-        self.level, self.reason = None, ""
+        self.level, self.reason, self.suffix = None, "", FILE_SUFFIX
 
-    def add(self, level, reason):
+    def add(self, level, reason, suffix=FILE_SUFFIX):
         if SEVERITY[level] > SEVERITY[self.level]:
-            self.level, self.reason = level, reason
+            self.level, self.reason, self.suffix = level, reason, suffix
 
 
 # ---------------------------------------------------------------- rules and paths
@@ -336,7 +341,7 @@ class ShellCheck:
             self.finding.add(BLOCK, "command nests too deeply to check.")
             return
         if SKIP_SECURITY.search(command):
-            self.finding.add(BLOCK, "SKIP_SECURITY is a human-only opt-out.")
+            self.finding.add(BLOCK, "SKIP_SECURITY is a human-only opt-out of verification.", SKIP_SUFFIX)
         text, bodies = strip_heredocs(command)
         text, substitutions = scan(text)
         for inner in substitutions:
@@ -426,7 +431,7 @@ class ShellCheck:
             option = arguments[i]
             value = arguments[i + 1] if i + 1 < len(arguments) else ""
             if option == "-c" and "core.hookspath" in value.casefold():
-                self.finding.add(BLOCK, "disabling git hooks is not allowed.")
+                self.finding.add(BLOCK, "disabling git hooks skips verification.", SKIP_SUFFIX)
             if option == "-C" and value:
                 cwd = absolute(value, cwd)
             i += 2 if option in ("-c", "-C", "--git-dir", "--work-tree", "--namespace") else 1
@@ -435,11 +440,11 @@ class ShellCheck:
         sub, rest = arguments[i], arguments[i + 1:]
         if "--no-verify" in rest and sub in ("commit", "push", "merge", "rebase", "am", "cherry-pick", "pull",
                                             "revert"):
-            self.finding.add(BLOCK, f"git {sub} --no-verify skips verification.")
+            self.finding.add(BLOCK, f"git {sub} --no-verify skips verification.", SKIP_SUFFIX)
         if sub == "commit" and self.commit_skips_hooks(rest):
-            self.finding.add(BLOCK, "git commit -n skips verification.")
+            self.finding.add(BLOCK, "git commit -n skips verification.", SKIP_SUFFIX)
         if sub == "config" and any("core.hookspath" in a.casefold() for a in rest):
-            self.finding.add(BLOCK, "disabling git hooks is not allowed.")
+            self.finding.add(BLOCK, "disabling git hooks skips verification.", SKIP_SUFFIX)
         if sub in ("checkout", "restore", "rm", "mv", "update-index"):
             # A branch or commit operand is checked too: it only matters if it is named like a guardrail path.
             values = {"-b", "-B", "--source", "-s", "--orphan"}
@@ -506,9 +511,8 @@ def check_shell(event, rules, finding):
     ShellCheck(rules, finding).command(command, working_dir(event))
 
 
-def block(reason):
-    print(f"BLOCKED: {reason} Only humans edit guardrail files: ask the user. "
-          "Do not work around this through the shell.", file=sys.stderr)
+def block(reason, suffix=FILE_SUFFIX):
+    print(f"BLOCKED: {reason} {suffix}", file=sys.stderr)
     sys.exit(2)
 
 
@@ -528,7 +532,7 @@ def main():
     finding = Finding()
     (check_write if mode == "write" else check_shell)(event, rules, finding)
     if finding.level == BLOCK:
-        block(finding.reason)
+        block(finding.reason, finding.suffix)
     if finding.level == ASK:
         reason = (f"{finding.reason} This is an architect-approvable file (architecture rule or threshold). "
                   "Approve only after the decision is recorded in docs/adr/.")
