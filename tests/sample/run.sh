@@ -54,9 +54,12 @@ echo "== the gate protects itself: each weakened build.gradle must fail"
 cp build.gradle "$work/build.gradle.orig"
 while IFS= read -r weakening; do
   case "$weakening" in ''|'#'*) continue ;; esac
+  # "@task snippet": the check runs when that task executes (e.g. which classes SpotBugs analyses).
+  task=
+  case "$weakening" in @*) task=${weakening%% *}; task=${task#@}; weakening=${weakening#* } ;; esac
   cp "$work/build.gradle.orig" build.gradle
   printf '\n%s\n' "$weakening" >>build.gradle
-  if ./gradlew -q qualityGateSelfCheck >"$work/weakened.log" 2>&1; then
+  if ./gradlew -q qualityGateSelfCheck $task >"$work/weakened.log" 2>&1; then
     echo "NOT DETECTED: $weakening" >&2
     exit 1
   fi
@@ -64,6 +67,35 @@ while IFS= read -r weakening; do
   echo "detected: $weakening"
 done <"$template/example/weakened-gates.txt"
 cp "$work/build.gradle.orig" build.gradle
+
+echo "== production code outside the base package must fail (round 3, #9)"
+mkdir -p src/main/java/org/other
+printf 'package org.other;\n\npublic class Outside {}\n' >src/main/java/org/other/Outside.java
+if ./gradlew -q qualityGateSelfCheck >"$work/outside.log" 2>&1; then
+  echo "NOT DETECTED: class outside the base package" >&2
+  exit 1
+fi
+grep -q 'Quality gate weakened' "$work/outside.log" || { cat "$work/outside.log" >&2; exit 1; }
+rm -r src/main/java/org
+echo "detected: class outside the base package"
+
+echo "== a Then line implemented by a @Given method must fail (round 3, #10)"
+sneaky=src/test/java/com/example/bdd/SneakySteps.java
+feature=src/test/resources/features/order-payment.feature
+cp "$feature" "$work/feature.orig"
+printf '%s\n' 'package com.example.bdd;' '' 'import io.cucumber.java.en.Given;' '' 'public class SneakySteps {' \
+  '  @Given("the order is checked")' '  public void theOrderIsChecked() {}' '}' >"$sneaky"
+printf '\n  Scenario: Sneaky\n    Given the payment provider confirms payments\n    When a customer submits an order\n    Then the order is checked\n' >>"$feature"
+./gradlew -q test --tests bdd.RunCucumberTest >"$work/sneaky.log" 2>&1 || true
+printf '> Task :test\n' >"$work/sneaky-gradle.log"
+python3 scripts/lang/results.py "$work/sneaky-gradle.log"
+grep -q '@Given' build/verify/results/FF-FUN-ACCEPTANCE || {
+  cat build/verify/results/FF-FUN-ACCEPTANCE "$work/sneaky.log" >&2
+  exit 1
+}
+rm "$sneaky"
+cp "$work/feature.orig" "$feature"
+echo "detected: Then line implemented by a @Given method"
 
 echo "== a Then step that asserts nothing must fail (N5)"
 vacuous=src/test/java/com/example/bdd/VacuousSteps.java

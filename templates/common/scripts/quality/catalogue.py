@@ -187,6 +187,7 @@ def feature_dirs():
 def parse_feature(text):
     """Minimal Gherkin reader (English keywords): feature tags and scenarios with inherited tags."""
     feature_tags, rule_tags, pending, scenarios, in_feature = [], [], [], [], False
+    outcome, in_examples = False, False
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -199,12 +200,22 @@ def parse_feature(text):
             rule_tags, pending = pending, []
         elif line.startswith(SCENARIO_KEYWORDS):
             name = line.split(":", 1)[1].strip()
-            scenarios.append({"name": name, "tags": feature_tags + rule_tags + pending, "text": ""})
-            pending = []
-        elif line.startswith("Examples:"):
-            pending = []
+            scenarios.append({"name": name, "tags": feature_tags + rule_tags + pending, "text": "",
+                              "outcome": "", "examples": ""})
+            pending, outcome, in_examples = [], False, False
+        elif line.startswith(("Examples:", "Scenarios:")):
+            pending, in_examples = [], True
         elif scenarios:
             scenarios[-1]["text"] += line + "\n"
+            keyword = line.split(None, 1)[0]
+            if keyword in ("Given", "When"):
+                outcome = False
+            elif keyword == "Then":
+                outcome = True
+            if in_examples and line.startswith("|"):
+                scenarios[-1]["examples"] += line + "\n"
+            elif outcome and keyword in ("Then", "And", "But", "*", "|", '"""'):
+                scenarios[-1]["outcome"] += line + "\n"
     return {"tags": feature_tags, "scenarios": scenarios, "has_feature": in_feature}
 
 
@@ -331,7 +342,8 @@ def validate_features(catalogue, features, known, thresholds):
 
 
 def measure_in_gherkin(scenario, runs, thresholds):
-    """The Gherkin steps carry the measure that is tested: they must state the catalogue's values."""
+    """The Then steps carry the measure that is tested: they must state the catalogue's values (or, in a
+    Scenario Outline, a Then <placeholder> whose Examples state them)."""
     errors = []
     for key in PLACEHOLDER.findall(str(scenario.get("response_measure") or "")):
         value = thresholds.get(key)
@@ -339,9 +351,11 @@ def measure_in_gherkin(scenario, runs, thresholds):
             continue
         pattern = re.compile(rf"(?<![\w.]){re.escape(value)}(?![\w]|\.\d)")
         for file, gherkin in runs:
-            if not pattern.search(gherkin["text"]):
+            stated = pattern.search(gherkin["outcome"]) or (
+                re.search(r"<[^>]+>", gherkin["outcome"]) and pattern.search(gherkin["examples"]))
+            if not stated:
                 errors.append(f"{scenario['id']}: {file} '{gherkin['name']}' does not state {{{key}}} = {value} "
-                              f"from {THRESHOLDS}; the tested measure must be the architect's")
+                              f"from {THRESHOLDS} in a Then step; the tested measure must be the architect's")
     return errors
 
 

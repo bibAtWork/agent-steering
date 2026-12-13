@@ -19,7 +19,8 @@
 ## Never, without explicit human approval
 - Weaken, skip or delete a test, rule, threshold or suppression to make a build pass.
 - Work around a blocked edit through the shell, a script or another tool. Stop and ask.
-- Set `SKIP_SECURITY`. It is a human-only opt-out.
+- Set `SKIP_SECURITY` or any `TRIVY_*` variable. They are human-only.
+- Approve your own scenario: removing or changing the `@proposed` tag is the architect's approval.
 
 ## Done means
 `./scripts/verify.sh` passes (it prints a summary per quality attribute) and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.

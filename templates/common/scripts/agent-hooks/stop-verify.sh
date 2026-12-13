@@ -21,9 +21,8 @@ if [ -n "$base" ] && [ "$base" = "$head" ] && [ -z "$(git status --porcelain 2>/
   exit 0
 fi
 limit=${VERIFY_TIMEOUT:-540}
-runner=()
-command -v timeout >/dev/null && runner=(timeout "$limit")
-log=$(VERIFY_BASE="$base" "${runner[@]}" ./scripts/verify.sh 2>&1)
+# Portable (macOS has no GNU timeout); kills verify.sh and its children, e.g. Gradle, on timeout.
+log=$(VERIFY_BASE="$base" python3 scripts/agent-hooks/run_with_timeout.py "$limit" ./scripts/verify.sh 2>&1)
 status=$?
 [ "$status" -eq 0 ] && exit 0
 if [ "$status" -eq 124 ]; then

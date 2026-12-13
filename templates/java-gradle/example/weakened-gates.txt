@@ -25,3 +25,14 @@ pitest { mutators = ['VOID_METHOD_CALLS'] }
 spotbugs { onlyAnalyze = ['none.*'] }
 spotbugs { omitVisitors = ['FindDeadLocalStores'] }
 tasks.named('compileJava') { options.errorprone.option('NullAway:AnnotatedPackages', 'none') }
+checkstyleMain { exclude '**' }
+spotless { java { targetExclude 'src/**' } }
+spotless { java { toggleOffOn() } }
+spotless { ratchetFrom 'HEAD' }
+pitest { timeoutFactor = 0.0 }
+pitest { timeoutConstInMillis = 0 }
+pitest { excludedGroups = ['slow'] }
+jacocoTestCoverageVerification { classDirectories.from(sourceSets.test.output) }
+sourceSets { extra }
+group = 'org.other'
+spotbugsMain { classes = files() }

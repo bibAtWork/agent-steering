@@ -139,6 +139,33 @@ class CatalogueTest(InstalledRepo):
         self.thresholds("payment.pending.max.seconds=1")
         self.assertFails(self.cli("check"), "QA-R2", "payment.feature", "1")
 
+    def test_gherkin_measure_must_be_in_a_then_step(self):  # round 3 (#14)
+        self.add_reliability_scenario()
+        self.save()
+        self.thresholds("payment.pending.max.seconds=2")
+        self.feature("payment.feature", PAYMENT_FEATURE.replace(
+            "Given the payment provider does not respond", "Given the payment provider fails 2 times").replace(
+            "within 2 s", "within 30 s"))
+        self.assertFails(self.cli("check"), "QA-R2", "Then")
+
+    def test_gherkin_measure_in_an_outline_example(self):  # round 3 (#14)
+        self.add_reliability_scenario()
+        self.save()
+        self.thresholds("payment.pending.max.seconds=2")
+        self.feature("payment.feature", """Feature: Payment
+  @QA-R2
+  Scenario Outline: Payment provider times out
+    Given the payment provider does not respond
+    When a customer submits an order
+    Then the order is "payment pending" within <limit> s
+
+    Examples:
+      | limit |
+      | 2     |
+""")
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def thresholds(self, line):
         self.thresholds_file.write_text(self.saved_thresholds + "\n" + line + "\n")
 
@@ -335,6 +362,14 @@ class FeatureGuardTest(InstalledRepo):  # G3
     def test_approved_feature_cannot_be_changed_without_approval(self):
         self.assertEqual(self.write("approved.feature", old="Given a"), ASK)
         self.assertEqual(self.write("approved.feature", "@proposed\nFeature: Approved\n"), ASK)
+
+    def test_partial_tag_edit_cannot_approve(self):  # round 3 (#7)
+        tool_input = {"file_path": str(self.folder / "draft.feature"), "old_string": "proposed",
+                      "new_string": "reviewed"}
+        self.assertEqual(self.guard("write", tool_input, True, "Edit"), ASK)
+        tool_input = {"command": "str_replace", "path": f"{FEATURES}/draft.feature", "old_str": "@proposed",
+                      "new_str": "@proposed @QA-R2"}
+        self.assertEqual(self.guard("write", tool_input, False, "fs_write"), ALLOW)
 
     def test_proposed_feature_can_be_edited_but_not_approved(self):
         self.assertEqual(self.write("draft.feature", old="Given b"), ALLOW)

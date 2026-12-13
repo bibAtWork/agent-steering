@@ -8,7 +8,7 @@ Test principles (test doubles, DAMP tests): `docs/STEERING.md` section 9. Featur
 
 1. Read the approved feature files and the scenarios in `quality/attributes.yaml`. They are the specification, owned by the architect and product owner. Never edit an approved feature; if one looks wrong, stop and ask.
 2. Behaviour without an approved scenario: write it in domain language as a new `.feature` file tagged `@proposed` before `Feature:`. A quality attribute scenario carries its id as a tag, e.g. `@QA-R1`. Tell the user it needs approval; CI rejects `@proposed` on the default branch.
-3. Automate the scenario with step definitions in the glue package (`docs/language.md`). Every `Then` step asserts; an architecture test rejects steps that do not. Changes to step definitions are reviewed by the architect. Reliability scenarios inject the fault with a fake at the seam (a port), never with real I/O.
+3. Automate the scenario with step definitions in the glue package (`docs/language.md`). Every `Then` line is implemented by a `@Then` method that asserts; verify rejects other step definitions for `Then` lines and `@Then` methods without an assertion. Changes to step definitions are reviewed by the architect. Reliability scenarios inject the fault with a fake at the seam (a port), never with real I/O.
 4. Red: write one small failing unit test. Run it and check that it fails for the expected reason.
 5. Green: write the minimum code to pass.
 6. Refactor with tests green. Keep refactoring separate from behaviour changes.

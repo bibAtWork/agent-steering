@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -60,6 +61,17 @@ WRITE_CASES = [
     ("src/test/resources/archunit.properties", ASK),
     ("archunit_store/stored.rules", ASK),
     ("quality/thresholds.properties", ASK),
+    # Round 3 (#3, #4, #8): files that silently change what a check sees.
+    (".trivyignore", BLOCK),
+    (".trivyignore.yaml", BLOCK),
+    ("trivy.yaml", BLOCK),
+    ("trivy-secret.yaml", BLOCK),
+    ("quality/trivyignore.yaml", ASK),
+    ("src/test/resources/archunit_ignore_patterns.txt", ASK),
+    ("src/main/resources/archunit_ignore_patterns.txt", ASK),
+    ("src/main/resources/archunit.properties", ASK),
+    (".git/agent-sessions/s1", BLOCK),
+    (".git/hooks/pre-commit", BLOCK),
 ]
 
 # Shell tool: (command, expected decision). Commands run with cwd = project root.
@@ -123,6 +135,19 @@ SHELL_CASES = [
     ("git -c core.hooksPath=/dev/null commit -m wip", BLOCK),
     ("SKIP_SECURITY=1 ./scripts/verify.sh", BLOCK),
     ("export SKIP_SECURITY=1", BLOCK),
+    # Round 3 (#1): a "<<" inside quotes or a comment is not a heredoc.
+    ("echo \"<<END\"\nprintf 'exit 0' > scripts/verify.sh", BLOCK),
+    ("true # <<X\nrm -rf scripts", BLOCK),
+    ("cat <<'EOF' > src/main/resources/notes.txt\n> scripts/verify.sh\nEOF", ALLOW),
+    # Round 3 (#2): cd that the guard cannot follow blocks the relative writes after it.
+    ("cd scr*/agent-hooks && printf x > guard.py", BLOCK),
+    ("cd \"$(git rev-parse --show-toplevel)/quality\" && echo x > thresholds.properties", BLOCK),
+    ("cd $OLDPWD/scripts && rm verify.sh", BLOCK),
+    ("cd src/main && echo x > notes.txt", ALLOW),
+    ("cd \"$(mktemp -d)\" && ls", ALLOW),
+    # Round 3 (#3, #8): scanner environment and session markers.
+    ("TRIVY_IGNOREFILE=/tmp/ignore ./scripts/verify.sh", BLOCK),
+    ("git rev-parse HEAD > .git/agent-sessions/s1", BLOCK),
     # Architect-approvable files.
     ("sed -i 's/beFreeOfCycles/toString/' src/test/java/architecture/ArchitectureTest.java", ASK),
     ("echo 'freeze.store.default.allowStoreCreation=true' >> src/test/resources/archunit.properties", ASK),
@@ -253,6 +278,44 @@ class GuardShellTest(InstalledRepo):
             patch.unlink()
 
 
+class GitHistoryGuardTest(InstalledRepo):  # round 3 (#13): history commands that change guardrail files
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@t")
+        git = lambda *a: run(["git", *a], cwd=cls.repo, env=env).stdout.strip()
+        git("add", "-A")
+        git("commit", "-qm", "install", "--no-verify")
+        (cls.repo / "quality/thresholds.properties").write_text(
+            (cls.repo / "quality/thresholds.properties").read_text() + "\n# tightened by the architect\n")
+        git("commit", "-qam", "architect: tighten thresholds", "--no-verify")
+        cls.architect = git("rev-parse", "HEAD")
+        (cls.repo / "src/main/java").mkdir(parents=True, exist_ok=True)
+        (cls.repo / "src/main/java/A.java").write_text("class A {}\n")
+        git("add", "src/main/java/A.java")
+        git("commit", "-qm", "feat: A", "--no-verify")
+        cls.feature = git("rev-parse", "HEAD")
+
+    def decision(self, command):
+        return self.guard("shell", {"command": command}, True, "Bash")
+
+    def test_history_commands_touching_guardrail_files(self):
+        for command, expected in ((f"git revert --no-edit {self.architect}", ASK),
+                                  (f"git revert --no-edit {self.feature}", ALLOW),
+                                  ("git reset --hard HEAD~2", ASK),
+                                  ("git reset --hard HEAD~1", ALLOW),
+                                  (f"git cherry-pick {self.architect}", ASK),
+                                  ("git checkout HEAD~2", ASK),
+                                  ("git switch -c topic", ALLOW),
+                                  ("git checkout -b topic2", ALLOW),
+                                  ("git rebase HEAD~1", ALLOW),
+                                  ("git pull", BLOCK),
+                                  ("git merge no-such-branch", BLOCK)):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), expected)
+
+
 class GuardMessageTest(InstalledRepo):  # N8
     def test_skipping_verification_has_its_own_message(self):
         for command in ("git commit --no-verify -m x", "SKIP_SECURITY=1 ./scripts/verify.sh"):
@@ -336,11 +399,13 @@ class StopHookTest(InstalledRepo):  # B3
         self.hook("stop-verify.sh")
         self.assertEqual(self.marker.read_text().strip(), base)
 
-    def test_timeout_counts_as_failure(self):  # N6
-        self.verify.write_text("#!/usr/bin/env bash\nsleep 5\n")
+    def test_timeout_counts_as_failure(self):  # N6, round 3 (#12): portable, and kills child processes too
+        self.verify.write_text("#!/usr/bin/env bash\nsleep 30 &\nsleep 30\n")
         self.hook("session-start.sh")
         self.commit_change("Slow.java")
-        result = self.hook("stop-verify.sh", env={"VERIFY_TIMEOUT": "1"})
+        started = time.monotonic()
+        result = self.hook("stop-verify.sh", env={"VERIFY_TIMEOUT": "1", "PATH": "/usr/bin:/bin:/usr/local/bin"})
+        self.assertLess(time.monotonic() - started, 10, "the timeout did not stop verify.sh and its children")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("timed out", result.stderr)
 
@@ -399,6 +464,21 @@ class SecurityTest(InstalledRepo):  # S5
         result = self.security(SKIP_SECURITY="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("SKIP_SECURITY", result.stderr)
+
+    def test_trivy_reads_only_architect_owned_config(self):  # round 3 (#3)
+        fake = self.tmp / "fake-bin"
+        fake.mkdir(exist_ok=True)
+        calls = self.tmp / "trivy-calls"
+        (fake / "trivy").write_text(f"#!/usr/bin/env bash\nprintf '%s|' \"$@\" >> '{calls}'\necho >> '{calls}'\n")
+        (fake / "trivy").chmod(0o755)
+        result = self.security(PATH=f"{fake}:/usr/bin:/bin")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = calls.read_text().splitlines()
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertIn("|--config||--ignorefile|quality/trivyignore.yaml|--secret-config|quality/trivy-secret.yaml|",
+                          line)
+        self.assertTrue((self.repo / "quality/trivyignore.yaml").exists())
 
     def test_opt_out_is_ignored_in_ci(self):
         self.assertNotEqual(self.security(SKIP_SECURITY="1", CI="true").returncode, 0)

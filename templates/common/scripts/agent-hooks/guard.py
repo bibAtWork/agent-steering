@@ -25,6 +25,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 from hook_input import ROOT, absolute, paths_in, read_event, working_dir
@@ -36,6 +37,10 @@ LANGUAGE_RULES = os.path.join(ROOT, "scripts", "lang", "protected.txt")
 COMMON_RULES = [(BLOCK, path) for path in (
     "AGENTS.md", "CLAUDE.md", ".claude/", ".kiro/hooks/", ".kiro/skills/", ".kiro/steering/",
     ".kiro/settings/", ".kiro/agents/", "scripts/", ".github/", "docs/STEERING.md", "docs/language.md",
+    # Files a check reads by default from the project root: they would silently change what it sees.
+    ".trivyignore", ".trivyignore.yaml", "trivy.yaml", "trivy-secret.yaml",
+    # Git internals: hooks and the Stop hook's session markers.
+    ".git/",
 )] + [(ASK, "quality/")]
 ROOTS = {ROOT, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))}
 GLOB_CHARS = re.compile(r"[*?\[]")
@@ -45,7 +50,7 @@ ANY_VARIABLE = re.compile(r"\$\{?\w+\}?|`[^`]*`")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 DIFF_PATH = re.compile(r"^(?:(?:\+\+\+|---) (?:[ab]/)?([^\s]+)|diff --git a/(\S+) b/(\S+))", re.MULTILINE)
-SKIP_SECURITY = re.compile(r"\bSKIP_SECURITY\s*=|\bexport\s+SKIP_SECURITY\b")
+SKIP_SECURITY = re.compile(r"\b(SKIP_SECURITY|TRIVY_\w+)\s*=|\bexport\s+(SKIP_SECURITY|TRIVY_\w+)\b")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 INTERPRETERS = re.compile(r"^(python[0-9.]*|node|nodejs|deno|bun|ruby|perl|php|pwsh|osascript)$")
 INLINE_CODE_FLAGS = {"-c", "-e", "-E", "-r", "--eval", "--command", "-Command"}
@@ -111,6 +116,13 @@ def rule_level(rel, rules, contains):
     """Strictest rule covering rel. With contains, also rules for files inside folder rel."""
     worst = None
     for level, rule in rules:
+        if rule.startswith("**/"):  # a file name anywhere, e.g. on any resource root of the classpath
+            name = rule[3:]
+            hit = rel == name or rel.endswith("/" + name) or (
+                bool(GLOB_CHARS.search(rel)) and fnmatch.fnmatchcase(name, rel.rsplit("/", 1)[-1]))
+            if hit and SEVERITY[level] > SEVERITY[worst]:
+                worst = level
+            continue
         hit = (rel + "/").startswith(rule) if rule.endswith("/") else rel == rule
         if not hit and contains:
             hit = rel == "" or rule.startswith(rel + "/")
@@ -153,6 +165,16 @@ def path_level(word, cwd, rules, contains=False):
     return worst
 
 
+def candidates(cwd):
+    """cwd is a folder, a tuple of possible folders, or None (unknown)."""
+    return () if cwd is None else (cwd,) if isinstance(cwd, str) else tuple(cwd)
+
+
+def primary(cwd):
+    folders = candidates(cwd)
+    return folders[0] if folders else ROOT
+
+
 def check_paths(words, cwd, rules, finding, why, contains=False):
     for word in words:
         level = path_level(word, cwd, rules, contains)
@@ -162,10 +184,37 @@ def check_paths(words, cwd, rules, finding, why, contains=False):
 
 # ---------------------------------------------------------------- shell parsing
 
+def code_positions(line, quote):
+    """Marks which characters of a line are shell code: not quoted, not escaped, not a comment.
+    Returns the marks and the quote still open at the end of the line."""
+    marks, i = [False] * len(line), 0
+    while i < len(line):
+        char = line[i]
+        if quote:
+            if char == "\\" and quote == '"':
+                i += 2
+                continue
+            if char == quote:
+                quote = None
+            i += 1
+        elif char == "\\":
+            i += 2
+        elif char in "'\"":
+            quote = char
+            i += 1
+        elif char == "#" and (i == 0 or line[i - 1] in " \t;|&("):
+            break
+        else:
+            marks[i] = True
+            i += 1
+    return marks, quote
+
+
 def strip_heredocs(command):
-    """Returns the command without heredoc bodies, and the bodies."""
+    """Returns the command without heredoc bodies, and the bodies. A "<<" only starts a heredoc where it
+    is shell code: inside quotes or a comment it is text, and the following lines are checked."""
     lines, bodies, kept, pending = command.split("\n"), [], [], []
-    body = None
+    body, quote = None, None
     for line in lines:
         if pending:
             strip_tabs, terminator = pending[0]
@@ -177,9 +226,11 @@ def strip_heredocs(command):
                 body.append(line)
             continue
         kept.append(line)
+        marks, quote = code_positions(line, quote)
         for match in HEREDOC.finditer(line):
-            pending.append((match.group(0).startswith("<<-"), match.group(2)))
-            body = []
+            if marks[match.start()] and marks[match.start() + 1]:
+                pending.append((match.group(0).startswith("<<-"), match.group(2)))
+                body = []
     if pending:
         bodies.append("\n".join(body or []))
     return "\n".join(kept), bodies
@@ -333,18 +384,51 @@ class ShellCheck:
         self.rules, self.finding = rules, finding
 
     def paths(self, words, cwd, why, contains=False):
-        check_paths(words, cwd, self.rules, self.finding, why, contains)
+        """Checks write targets against every folder the shell may be in. After a cd the guard cannot
+        follow (cwd None), a relative target is unclear and blocks (owner decision)."""
+        for word in words:
+            if not word:
+                continue
+            if cwd is None and not (os.path.isabs(word) or word.startswith("~") or PROJECT_VARIABLE.match(word)):
+                self.finding.add(BLOCK, f"cannot tell which folder {word} is in after a cd the guard cannot follow.")
+                continue
+            for folder in candidates(cwd) or (ROOT,):
+                check_paths([word], folder, self.rules, self.finding, why, contains)
 
     def mentions(self, text, cwd, why):
         """Inline code: any path-like word that names a guardrail file counts as a write."""
-        self.paths(set(re.findall(r"[A-Za-z0-9_.\-/~$]+", text)), cwd, why)
+        for folder in candidates(cwd) or (ROOT,):
+            check_paths(set(re.findall(r"[A-Za-z0-9_.\-/~$]+", text)), folder, self.rules, self.finding, why)
+
+    @staticmethod
+    def change_dir(target, cwd):
+        """The folders the shell may be in after cd TARGET: a tuple, or None if the guard cannot tell."""
+        if target == "-" or (cwd is None and not os.path.isabs(target) and not PROJECT_VARIABLE.match(target)):
+            return None
+        if PROJECT_VARIABLE.match(target):
+            return (absolute(substitute(target, ROOT), ROOT),)
+        if PWD_VARIABLE.match(target):
+            return tuple(absolute(substitute(target, folder), folder) for folder in candidates(cwd))
+        if "$" in target or "`" in target:
+            return None
+        folders = []
+        for folder in candidates(cwd) or (ROOT,):
+            path = absolute(target, folder)
+            if GLOB_CHARS.search(target):
+                matches = [match for match in glob.glob(path) if os.path.isdir(match)]
+                folders += matches if len(matches) == 1 else matches + [folder]
+            elif os.path.isdir(path):
+                folders.append(path)
+            else:  # created earlier in the command, or the cd fails and the shell stays: check both
+                folders += [path, folder]
+        return tuple(dict.fromkeys(folders))
 
     def command(self, command, cwd, depth=0):
         if depth > 5:
             self.finding.add(BLOCK, "command nests too deeply to check.")
             return
         if SKIP_SECURITY.search(command):
-            self.finding.add(BLOCK, "SKIP_SECURITY is a human-only opt-out of verification.", SKIP_SUFFIX)
+            self.finding.add(BLOCK, "SKIP_SECURITY and TRIVY_* settings change the security checks.", SKIP_SUFFIX)
         text, bodies = strip_heredocs(command)
         text, substitutions = scan(text)
         for inner in substitutions:
@@ -366,9 +450,7 @@ class ShellCheck:
             return cwd
         flags, targets = short_flags(arguments), operands(arguments)
         if name in ("cd", "pushd"):
-            if not targets:
-                return os.path.expanduser("~")
-            return cwd if "$" in targets[0] or targets[0] == "-" else absolute(targets[0], cwd)
+            return (os.path.expanduser("~"),) if not targets else self.change_dir(targets[0], cwd)
         if name in ("rm", "rmdir", "unlink", "shred", "mv"):
             self.paths(targets, cwd, f"{name} changes", contains=True)
         elif name in ("truncate", "touch", "tee"):
@@ -436,7 +518,7 @@ class ShellCheck:
             if option == "-c" and "core.hookspath" in value.casefold():
                 self.finding.add(BLOCK, "disabling git hooks skips verification.", SKIP_SUFFIX)
             if option == "-C" and value:
-                cwd = absolute(value, cwd)
+                cwd = absolute(value, primary(cwd)) if cwd is not None or os.path.isabs(value) else None
             i += 2 if option in ("-c", "-C", "--git-dir", "--work-tree", "--namespace") else 1
         if i >= len(arguments):
             return
@@ -455,6 +537,23 @@ class ShellCheck:
             self.paths([a for a in operands(rest) if a not in skipped], cwd, f"git {sub} changes", contains=True)
         if sub in ("apply", "am"):
             self.patch(rest, cwd, bodies, reads)
+        if sub in HISTORY_COMMANDS:
+            self.history(sub, rest, cwd)
+
+    def history(self, sub, rest, cwd):
+        """Commands that rewrite files from history: ask git which files they change."""
+        if any(flag in rest for flag in ("--abort", "--continue", "--skip", "--quit", "-h", "--help")):
+            return
+        folder = primary(cwd)
+        changed = changed_by_history(sub, rest, folder)
+        if changed is None:
+            self.finding.add(BLOCK, f"cannot tell which files git {sub} {' '.join(rest)} changes.")
+            return
+        top = git_output(["rev-parse", "--show-toplevel"], folder) or ROOT
+        for path in changed:
+            level = path_level(os.path.join(top, path), top, self.rules)
+            if level:
+                self.finding.add(level, f"git {sub} changes {path}")
 
     @staticmethod
     def commit_skips_hooks(arguments):
@@ -483,7 +582,7 @@ class ShellCheck:
         files = [a for a in operands(arguments)] + [arguments[i + 1] for i, a in enumerate(arguments[:-1])
                                                     if a in ("-i", "--input")] + reads
         for name in files:
-            content = read_small(name, cwd)
+            content = read_small(name, primary(cwd))
             if content is not None:
                 texts.append(content)
         targets = patch_targets(texts)
@@ -491,6 +590,88 @@ class ShellCheck:
             self.finding.add(BLOCK, "cannot tell which files the patch changes.")
         self.paths(targets, cwd, "patch changes")
         self.paths(operands(arguments), cwd, "patch changes")
+
+
+HISTORY_COMMANDS = {"revert", "cherry-pick", "reset", "checkout", "switch", "merge", "rebase", "pull", "stash"}
+VALUE_OPTIONS = {"-b", "-B", "-c", "-C", "--orphan", "-m", "--mainline", "-s", "--strategy", "-X",
+                 "--strategy-option", "--onto", "-x", "--exec"}
+
+
+def git_output(arguments, folder):
+    try:
+        result = subprocess.run(["git", "-c", "core.quotepath=off", *arguments], cwd=folder, capture_output=True,
+                                text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def commit(name, folder):
+    return git_output(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], folder)
+
+
+def names(output):
+    return None if output is None else [line for line in output.splitlines() if line]
+
+
+def changed_by_history(sub, rest, folder):
+    """Files a history command changes in the working tree, or None if git cannot tell in advance."""
+    args, skip = [], False
+    for argument in rest:
+        if skip:
+            skip = False
+        elif argument in VALUE_OPTIONS:
+            skip = True
+        elif not argument.startswith("-"):
+            args.append(argument)
+    if sub == "pull":
+        return None  # fetches first: the incoming files are unknown
+    if sub == "stash":
+        action = args[0] if args else "push"
+        if action in ("list", "show", "drop", "clear", "create", "store", "branch"):
+            return []
+        if action in ("push", "save"):
+            return names(git_output(["diff", "--name-only", "HEAD"], folder))
+        stash = args[1] if len(args) > 1 else "stash@{0}"
+        return names(git_output(["stash", "show", "--name-only", "--include-untracked", stash], folder))
+    if sub == "reset":
+        if not any(mode in rest for mode in ("--hard", "--merge", "--keep")):
+            return []  # --soft / --mixed / paths: index only
+        target = args[0] if args else "HEAD"
+        return names(git_output(["diff", "--name-only", target], folder)) if commit(target, folder) else None
+    if sub in ("checkout", "switch"):
+        if "--" in rest:
+            return []  # path form: checked as paths
+        start = [a for a in args if commit(a, folder)]
+        if not start:
+            # A new branch at HEAD, or path operands (checked as paths); an unknown name fails in git.
+            return []
+        return names(git_output(["diff", "--name-only", "HEAD", start[-1]], folder))
+    if sub in ("merge", "rebase"):
+        if not args:
+            return None  # upstream: unknown in advance
+        files = []
+        for name in args:
+            if not commit(name, folder):
+                return None
+            files += names(git_output(["diff", "--name-only", f"HEAD...{name}"], folder)) or []
+        return files
+    # revert, cherry-pick: the files of the named commits or ranges
+    if not args:
+        return None
+    files = []
+    for name in args:
+        if ".." in name:
+            listed = names(git_output(["diff", "--name-only", *name.split("..", 1)], folder))
+        elif commit(name, folder):
+            listed = names(git_output(["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", "--root",
+                                       name], folder))
+        else:
+            return None
+        if listed is None:
+            return None
+        files += listed
+    return files
 
 
 # ---------------------------------------------------------------- entry point
@@ -517,12 +698,28 @@ def strings(tool_input, *keys):
     return found
 
 
+def edited(current, tool_input):
+    """The file after a Claude Code Edit/MultiEdit or Kiro str_replace/insert/append; None if unclear."""
+    edits = [tool_input] + [item for item in tool_input.get("edits", []) if isinstance(item, dict)]
+    text, changed = current, False
+    for edit in edits:
+        old = edit.get("old_string", edit.get("old_str"))
+        new = edit.get("new_string", edit.get("new_str"))
+        if isinstance(old, str) and isinstance(new, str):
+            if old not in text:
+                return None
+            text = text.replace(old, new) if edit.get("replace_all") else text.replace(old, new, 1)
+            changed = True
+        elif isinstance(new, str) and edit.get("command") in ("insert", "append"):
+            text, changed = text + "\n" + new, True  # position does not matter for the tag check below
+    return text if changed else current
+
+
 def feature_write_level(path, tool_input):
-    """None if an agent may make this write to a feature file, else ASK."""
+    """None if an agent may make this write to a feature file, else ASK. The file must stay @proposed."""
     if not path.endswith(".feature"):
         return ASK
     content = strings(tool_input, "content", "file_text")
-    removed = strings(tool_input, "old_string", "old_str")
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as handle:
@@ -531,9 +728,10 @@ def feature_write_level(path, tool_input):
             return ASK
         if not is_proposed(current):
             return ASK
-        if any(not is_proposed(text) for text in content) or any("@proposed" in text for text in removed):
-            return ASK
-        return None
+        if content:
+            return None if all(is_proposed(text) for text in content) else ASK
+        result = edited(current, tool_input)
+        return None if result is not None and is_proposed(result) else ASK
     return None if content and all(is_proposed(text) for text in content) else ASK
 
 

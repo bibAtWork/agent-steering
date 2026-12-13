@@ -1,4 +1,5 @@
-# Java/Gradle guardrail paths, relative to the project root. Format: <level> <path>; "/" at the end = folder.
+# Java/Gradle guardrail paths, relative to the project root. Format: <level> <path>; "/" at the end = folder,
+# "**/" at the start = that file name in any folder.
 #   block: humans only (build quality wiring, wrapper).
 #   ask:   an architect may approve in a Claude Code session after an ADR (Kiro blocks these).
 # The language-independent paths are in scripts/agent-hooks/guard.py.
@@ -9,7 +10,9 @@ block gradlew
 block gradlew.bat
 block src/test/java/bdd/
 ask   src/test/java/architecture/
-ask   src/test/resources/archunit.properties
+# ArchUnit reads these from any classpath root (main or test resources).
+ask   **/archunit.properties
+ask   **/archunit_ignore_patterns.txt
 ask   archunit_store/
 # feature: approved Gherkin features (architect/product owner). Agents may only add new files tagged @proposed
 # at feature level and edit those; anything else is treated as "ask".

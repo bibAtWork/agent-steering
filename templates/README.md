@@ -23,9 +23,9 @@ Scenarios that describe behaviour are also written as Gherkin, tagged with their
 
 ## How the guard decides
 `scripts/agent-hooks/guard.py` runs before every agent write and shell command. Paths are matched from the project root.
-- `block`: hooks, `scripts/`, CI, agent configuration and build quality wiring. Human-only in both agents.
+- `block`: hooks, `scripts/`, CI, agent configuration, build quality wiring, `.git/` and the scanner configuration files a check would read from the project root (`.trivyignore`, `trivy.yaml`, ...). Human-only in both agents.
 - `ask`: the catalogue and thresholds (`quality/`), architecture rules and approved feature files (`feature` lines: new files tagged `@proposed` are allowed). Claude Code shows the human a permission prompt (`permissionDecision: "ask"`). Kiro's PreToolUse hooks can only allow or block (its PermissionRequest hook has no "ask" either), so Kiro blocks these and the human makes the edit.
-- The shell check only looks at redirection targets, the operands of writing commands, and inline interpreter code. It is best effort: CI, CODEOWNERS and branch protection are the real gate.
+- The shell check only looks at redirection targets, the operands of writing commands, and inline interpreter code. It follows `cd`; after a `cd` it cannot follow, relative writes block. Git commands that rewrite files from history (revert, cherry-pick, reset --hard, checkout/switch, merge, rebase, stash) are checked against the files git says they change; when git cannot tell in advance (`git pull`), they block. It is best effort: CI, CODEOWNERS and branch protection are the real gate.
 
 The guard, hooks and installer are tested in this repository: `python3 -m unittest discover -s tests`. CI also installs the Java template into a fresh repository with the sample project and runs `verify.sh` (`tests/sample/run.sh`).
 

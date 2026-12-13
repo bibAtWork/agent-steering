@@ -17,7 +17,7 @@ Source of truth: `quality/attributes.yaml`, owned by the architect. Per quality 
 Most scenarios the architect steers the product with describe runtime behaviour, not the development process.
 1. Six parts (SEI): source (who or what), stimulus (what happens), artifact (which part), environment (when: normal operation, overload, failure, development), response (what the system does), response measure (how much, how fast, how often).
 2. Every number goes into `quality/thresholds.properties` and appears in the measure as `{key}`. A literal `0` is allowed for zero tolerance. Hard-coded numbers fail verify.
-3. Runtime behaviour: set `gherkin: true`, list `FF-FUN-ACCEPTANCE`, and write a Gherkin scenario tagged with the id (`@QA-R2`) that states the threshold's value. Verify fails if the catalogue and the feature disagree. Inject faults with fakes at the seams; every `Then` step must assert.
+3. Runtime behaviour: set `gherkin: true`, list `FF-FUN-ACCEPTANCE`, and write a Gherkin scenario tagged with the id (`@QA-R2`) whose `Then` step states the threshold's value (or, in a Scenario Outline, a `Then` placeholder whose Examples state it). Verify fails if the catalogue and the feature disagree. Inject faults with fakes at the seams; every `Then` step must assert.
 4. Process or structure: name the check that verifies it; the check must use the threshold (`uses=` in the registry).
 
 Example (catalogue, threshold, feature):

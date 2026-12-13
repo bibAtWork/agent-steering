@@ -2,7 +2,7 @@
 """Fails when a SARIF report (e.g. CodeQL) has an alert at or above a security severity.
 
 Usage: sarif_gate.py <folder with *.sarif> <minimum security severity, 0-10>
-Alerts with an accepted suppression are ignored. Exit 1 on a finding, 2 if there is no report.
+Alerts with an accepted or reasoned in-source suppression are ignored. Exit 1 on a finding, 2 if there is no report.
 """
 import glob
 import json
@@ -30,7 +30,13 @@ def location(result):
 
 
 def suppressed(result):
-    return any(s.get("status", "accepted") == "accepted" for s in result.get("suppressions", []))
+    """An explicitly accepted suppression, or one in the source code (lgtm[...] / codeql[...] comments), which
+    verify.sh accepts only with a written reason. Anything else (no status, rejected, under review) counts."""
+    for suppression in result.get("suppressions", []):
+        status = suppression.get("status")
+        if status == "accepted" or (status is None and suppression.get("kind") == "inSource"):
+            return True
+    return False
 
 
 def main():

@@ -6,7 +6,8 @@
 /settings.gradle*
 /gradle.properties
 /src/test/java/architecture/
-/src/test/resources/archunit.properties
+**/archunit.properties
+**/archunit_ignore_patterns.txt
 /archunit_store/
 /src/test/java/**/bdd/
 /src/test/resources/features/
