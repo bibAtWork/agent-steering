@@ -5,7 +5,7 @@
 - Thresholds: `quality/thresholds.properties`. Coverage applies to all code, not only new or changed code.
 - Reliability: Error Prone with NullAway checks production code (`group` = base package) at compile time. Mark values that may be null with `org.jspecify.annotations.Nullable`.
 - Security: SpotBugs with FindSecBugs on production code (reviewed exclusions only in `config/spotbugs/exclude.xml`); CodeQL runs in CI.
-- Test quality: PIT mutation testing of the unit tests (`pitest`, incremental history in `build/`).
+- Test quality: PIT mutation testing of the unit tests (`pitest`).
 - Architecture: ArchUnit rules for package cycles and the DDD onion layering (domain, application, adapters).
 - Gate wiring: `gradle/quality.gradle`. It fails the build if `build.gradle` disables or weakens a gate (disabled task, `ignoreFailures`, warnings allowed, test excludes or filters, coverage rule or classes removed). In-code suppressions (Checkstyle comments and annotations, `@SuppressFBWarnings`) fail too, and Error Prone ignores `@SuppressWarnings`.
 - Checks and their ids: `scripts/lang/checks.txt`; results come from `scripts/lang/results.py`.

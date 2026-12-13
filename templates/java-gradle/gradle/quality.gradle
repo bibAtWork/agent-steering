@@ -91,7 +91,7 @@ pitest {
     mutationThreshold = minimumMutationScore
     outputFormats = ['XML', 'HTML']
     timestampedReports = false
-    enableDefaultIncrementalAnalysis = true
+    // No incremental history: current PIT needs a separate (commercial) history plugin for it.
 }
 
 test {
