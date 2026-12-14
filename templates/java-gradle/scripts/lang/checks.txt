@@ -1,5 +1,5 @@
 # Java checks, written to build/verify/results by scripts/lang/verify.sh. Format: <id> <verify|ci> [uses=<threshold keys>] <description>
-FF-MNT-FORMAT       verify  Spotless with google-java-format (spotlessCheck)
+FF-MNT-FORMAT       verify  google-java-format, check mode (formatCheck)
 FF-MNT-STYLE        verify  Checkstyle with Google checks, 0 warnings (checkstyleMain, checkstyleTest)
 FF-MNT-ARCHITECTURE verify  ArchUnit rules in src/test/java/architecture
 FF-MNT-COVERAGE     verify  uses=coverage.line.minimum JaCoCo line coverage of all code (jacocoTestCoverageVerification)

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The single gate, identical locally and in CI.
 # 1. Consistency: skills in sync; quality/attributes.yaml matches the registered checks and features.
-# 2. Every check runs and writes build/verify/results/<check id> (scripts/security.sh, scripts/lang/verify.sh).
+# 2. Every check runs and writes build/verify/results/<check id> (scripts/agent-hooks/integrity.py,
+#    scripts/security.sh, scripts/lang/verify.sh).
 # 3. Per-quality-attribute summary, by priority. Fails if any scenario or check fails.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -9,6 +10,7 @@ diff -r .claude/skills .kiro/skills >/dev/null || { echo "skills differ between 
 python3 scripts/quality/catalogue.py check || { echo "quality/attributes.yaml or quality/thresholds.properties is inconsistent, see above" >&2; exit 1; }
 rm -rf build/verify && mkdir -p build/verify/results
 status=0
+python3 scripts/agent-hooks/integrity.py --record || status=1
 ./scripts/security.sh || status=1
 ./scripts/lang/verify.sh || status=1
 echo

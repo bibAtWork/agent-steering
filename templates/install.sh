@@ -11,15 +11,33 @@ target=$(cd "$target" 2>/dev/null && pwd) || { echo "target folder $2 does not e
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage"/{.claude/skills,.kiro/skills,.kiro/hooks,.github,docs}
+mkdir -p "$stage"/{.claude/skills,.kiro/skills,.kiro/hooks,.kiro/settings,.github,docs}
 cp -R "$common/AGENTS.md" "$common/CLAUDE.md" "$common/scripts" "$common/architecture" "$common/quality" "$stage/"
 cp -R "$common/skills/." "$stage/.claude/skills/"
 cp -R "$common/skills/." "$stage/.kiro/skills/"
 cp "$common/agents/claude-settings.json" "$stage/.claude/settings.json"
 cp "$common/agents/kiro-hooks.json" "$stage/.kiro/hooks/guardrails.json"
+cp "$common/agents/kiro-sandbox.json" "$stage/.kiro/settings/sandbox.json"
+cp -R "$common/.github/." "$stage/.github/"
 cp "$here/../STEERING.md" "$stage/docs/STEERING.md"
 # Language files; example/ is this repository's sample project, quality/ is merged below.
-(cd "$lang" && tar cf - --exclude=./CODEOWNERS --exclude=./example --exclude=./quality .) | (cd "$stage" && tar xf -)
+(cd "$lang" && tar cf - --exclude=./CODEOWNERS --exclude=./example --exclude=./quality --exclude=./agents .) |
+  (cd "$stage" && tar xf -)
+# The language's sandbox additions (caches, package hosts) extend the common Claude Code sandbox settings.
+if [ -f "$lang/agents/claude-sandbox.json" ]; then
+  python3 - "$stage/.claude/settings.json" "$lang/agents/claude-sandbox.json" <<'PY'
+import json, sys
+settings_path, extra_path = sys.argv[1:]
+settings, extra = json.load(open(settings_path)), json.load(open(extra_path))
+sandbox = settings["sandbox"]
+for section, values in extra.items():
+    for key, items in values.items():
+        target = sandbox.setdefault(section, {}).setdefault(key, [])
+        target += [item for item in items if item not in target]
+json.dump(settings, open(settings_path, "w"), indent=2)
+open(settings_path, "a").write("\n")
+PY
+fi
 for file in "$lang"/quality/*; do
   [ -e "$file" ] && cat "$file" >>"$stage/quality/$(basename "$file")"
 done
@@ -27,6 +45,8 @@ done
     /.trivyignore /.trivyignore.yaml /trivy.yaml /trivy-secret.yaml
   grep -v '^\s*\(#\|$\)' "$lang/CODEOWNERS"; } | sed "s|\$| $owner|" >"$stage/.github/CODEOWNERS"
 chmod +x "$stage"/scripts/*.sh "$stage"/scripts/*/*.sh
+# Never ship bytecode caches: integrity.py reports any cache in a developer-only folder.
+find "$stage" -name __pycache__ -prune -exec rm -rf {} +
 
 conflicts=$(cd "$stage" && find . -type f | sed 's|^\./||' | sort | while IFS= read -r file; do
   if [ -e "$target/$file" ] || [ -L "$target/$file" ]; then echo "  $file"; fi
@@ -36,4 +56,6 @@ if [ -n "$conflicts" ]; then
   exit 1
 fi
 (cd "$stage" && tar cf - .) | (cd "$target" && tar xf -)
+# The sandbox's protected paths come from the guard's rules and must exist (agent_config.py explains why).
+python3 "$target/scripts/agent-hooks/agent_config.py" render
 echo "Installed. See templates/README.md for the remaining steps."

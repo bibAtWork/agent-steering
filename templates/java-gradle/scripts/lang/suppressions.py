@@ -3,7 +3,7 @@
 
 Covers everything in src/**/*.java that switches a check off for a site:
   - @SuppressWarnings (Checkstyle "checkstyle:...", Error Prone, NullAway, javac), @SuppressFBWarnings (SpotBugs),
-    CHECKSTYLE.SUPPRESS and spotless:off comments, CodeQL lgtm[...] / codeql[...] comments;
+    CHECKSTYLE.SUPPRESS comments, CodeQL lgtm[...] / codeql[...] comments;
   - annotations whose name contains "Generated" (JaCoCo and PIT skip that code) and @NullUnmarked (NullAway
     skips it);
   - skipped tests: @Disabled..., @Ignore, and assumptions (assumeTrue/assumeFalse/assumingThat).
@@ -23,7 +23,7 @@ import sys
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MIN_REASON = 10
 SUPPRESSION = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\s*\(|@(?:\w+\.)*SuppressFBWarnings\b|"
-                         r"CHECKSTYLE\.SUPPRESS|spotless:off|\blgtm\[|\bcodeql\[|"
+                         r"CHECKSTYLE\.SUPPRESS|\blgtm\[|\bcodeql\[|"
                          r"@(?:\w+\.)*\w*Generated(?!Value)\w*\b|@interface\s+\w*Generated|"
                          r"@(?:\w+\.)*NullUnmarked\b|@(?:\w+\.)*(?:Disabled\w*|Ignore)\b|"
                          r"\bassum(?:eTrue|eFalse|ingThat)\s*\(")

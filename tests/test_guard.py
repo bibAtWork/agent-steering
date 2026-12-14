@@ -141,7 +141,10 @@ SHELL_CASES = [
     ("cat <<'EOF' > src/main/resources/notes.txt\n> scripts/verify.sh\nEOF", ALLOW),
     # Round 3 (#2): cd that the guard cannot follow blocks the relative writes after it.
     ("cd scr*/agent-hooks && printf x > guard.py", BLOCK),
-    ("cd \"$(git rev-parse --show-toplevel)/quality\" && echo x > thresholds.properties", BLOCK),
+    # $(git rev-parse --show-toplevel) is the project root (round 3, R3-3): the guard follows it.
+    ("cd \"$(git rev-parse --show-toplevel)/quality\" && echo x > thresholds.properties", ASK),
+    ("cd \"$(git rev-parse --show-toplevel)\" && ./gradlew test > build/log.txt", ALLOW),
+    ("cd \"$(git rev-parse --show-toplevel)\" && echo x > scripts/verify.sh", BLOCK),
     ("cd $OLDPWD/scripts && rm verify.sh", BLOCK),
     ("cd src/main && echo x > notes.txt", ALLOW),
     ("cd \"$(mktemp -d)\" && ls", ALLOW),
@@ -314,6 +317,36 @@ class GitHistoryGuardTest(InstalledRepo):  # round 3 (#13): history commands tha
                                   ("git merge no-such-branch", BLOCK)):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), expected)
+
+
+    def test_the_guard_never_lets_git_write_files(self):  # round 3 review, R3-1
+        """An option smuggled into a revision range made the guard's own `git diff` overwrite a file."""
+        verify = self.repo / "scripts/verify.sh"
+        before = verify.read_bytes()
+        for command in ("git revert HEAD..--output=scripts/verify.sh",
+                        "git cherry-pick HEAD..--output=scripts/verify.sh",
+                        "git cherry-pick HEAD...--output=scripts/verify.sh",
+                        "git revert --output=scripts/verify.sh..HEAD",
+                        "git reset --hard --output=scripts/verify.sh",
+                        "git stash apply --output=scripts/verify.sh",
+                        "git merge HEAD..--output=scripts/verify.sh"):
+            with self.subTest(command=command):
+                decision = self.decision(command)
+                self.assertEqual(verify.read_bytes(), before, f"{command} changed scripts/verify.sh")
+                if ".." in command:  # a range with an option in it is not a revision: unclear, so it blocks
+                    self.assertEqual(decision, BLOCK)
+
+    def test_repository_configured_programs_do_not_run_in_the_guard(self):  # R3-1 hardening
+        marker = self.repo / "fsmonitor-ran"
+        run(["git", "config", "core.fsmonitor", f"touch {marker}"], cwd=self.repo)
+        run(["git", "config", "diff.external", f"touch {marker}"], cwd=self.repo)
+        try:
+            self.decision(f"git revert --no-edit {self.feature}")
+            self.decision("git stash")
+            self.assertFalse(marker.exists(), "the guard ran a program configured in .git/config")
+        finally:
+            run(["git", "config", "--unset", "core.fsmonitor"], cwd=self.repo)
+            run(["git", "config", "--unset", "diff.external"], cwd=self.repo)
 
 
 class GuardMessageTest(InstalledRepo):  # N8

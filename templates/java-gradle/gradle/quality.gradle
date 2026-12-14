@@ -26,8 +26,44 @@ repositories { mavenCentral() }
 // Trivy reads Gradle dependencies from lock files. Must come before anything resolves a configuration.
 dependencyLocking { lockAllConfigurations() }
 
-spotless {
-    java { googleJavaFormat() }
+// Formatting: google-java-format, run directly (round 3, R3-4). The gate inspects these two tasks only through
+// Gradle's public API, so a formatter upgrade cannot break the self-check. Change the version here only.
+def googleJavaFormatVersion = '1.37.0'
+def googleJavaFormatJvmArgs = ['api', 'code', 'file', 'parser', 'tree', 'util'].collect {
+    "--add-exports=jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED".toString()
+}
+configurations { googleJavaFormat }
+dependencies {
+    googleJavaFormat "com.google.googlejavaformat:google-java-format:$googleJavaFormatVersion"
+    // google-java-format 1.37.0 brings Guava 33.6.0-jre (CVE-2026-102554, HIGH; Trivy reads the lock file).
+    constraints { googleJavaFormat 'com.google.guava:guava:33.8.0-jre' }
+}
+def javaSourceFiles = fileTree('src') { include '**/*.java' }
+// With no Java file yet, google-java-format only prints its version (it would wait for stdin otherwise).
+def formatArguments = { List mode, Collection files ->
+    files.isEmpty() ? ['--version'] : mode + files.collect { it.absolutePath }.sort()
+}
+def checkArguments = { formatArguments(['--dry-run', '--set-exit-if-changed'], javaSourceFiles.files) }
+tasks.register('formatCheck', JavaExec) {
+    group = 'verification'
+    description = 'Fails if a Java file in src/ is not formatted with google-java-format.'
+    classpath = configurations.googleJavaFormat
+    mainClass = 'com.google.googlejavaformat.java.Main'
+    jvmArgs = googleJavaFormatJvmArgs
+    inputs.files(javaSourceFiles)
+    argumentProviders.add({ checkArguments() } as CommandLineArgumentProvider)
+}
+// scripts/lang/format.sh: -PformatFiles=<absolute path>[,<absolute path>...] formats only those files.
+tasks.register('formatApply', JavaExec) {
+    group = 'formatting'
+    description = 'Formats Java files in src/ (or -PformatFiles) with google-java-format.'
+    classpath = configurations.googleJavaFormat
+    mainClass = 'com.google.googlejavaformat.java.Main'
+    jvmArgs = googleJavaFormatJvmArgs
+    argumentProviders.add({
+        def only = providers.gradleProperty('formatFiles').getOrElse('')
+        formatArguments(['--replace'], only ? only.split(',').collect { file(it) } : javaSourceFiles.files)
+    } as CommandLineArgumentProvider)
 }
 
 def googleChecks = resources.text.fromArchiveEntry(
@@ -113,7 +149,7 @@ test {
 
 // ---------------------------------------------------------------- gate integrity
 // scripts/lang/verify.sh runs this task; it does not exist if build.gradle stops applying this file.
-def gateTasks = ['compileJava', 'spotlessCheck', 'checkstyleMain', 'checkstyleTest', 'test',
+def gateTasks = ['compileJava', 'formatCheck', 'checkstyleMain', 'checkstyleTest', 'test',
                  'jacocoTestCoverageVerification', 'spotbugsMain', 'pitest']
 tasks.register('qualityGateSelfCheck') {
     group = 'verification'
@@ -145,22 +181,31 @@ def gateProblems = {
     sourceSets.main.java.srcDirs.each { folder ->
         fileTree(folder).matching { include '**/*.java' }.files.each { source ->
             def relative = folder.toPath().relativize(source.toPath()).toString().replace(File.separator, '/')
-            if (!relative.startsWith(basePath)) problems << "$relative is outside $basePackage, which NullAway, PIT and ArchUnit check"
+            // module-info.java (JPMS) and a root package-info.java belong to no package (round 3, R3-2).
+            if (!relative.startsWith(basePath) && !(relative in ['module-info.java', 'package-info.java'])) {
+                problems << "$relative is outside $basePackage, which NullAway, PIT and ArchUnit check"
+            }
         }
     }
-    def spotlessJava = tasks.spotlessJava
-    def javaSources = fileTree('src').matching { include '**/*.java' }.files
-    if (!spotlessJava.target.files.containsAll(javaSources)) problems << 'Spotless does not format every Java file in src/'
-    def ratchet = spotlessJava.ratchetSha  // all zeros when no ratchetFrom is set
-    if (ratchet != null && ratchet.name() != '0' * 40) problems << 'Spotless only checks files changed since a ratchet'
+    // Formatting gate: exactly google-java-format in check mode over every Java file in src/ (public API only).
+    def format = tasks.formatCheck
+    if (format.mainClass.getOrNull() != 'com.google.googlejavaformat.java.Main') problems << 'formatCheck runs another program'
+    if (format.ignoreExitValue) problems << 'formatCheck ignores its exit value'
+    if (!format.args.isEmpty() || format.argumentProviders.size() != 1 ||
+            format.argumentProviders[0].asArguments().toList() != checkArguments()) {
+        problems << 'formatCheck does not check every Java file in src/ with --dry-run --set-exit-if-changed'
+    }
+    if (!format.jvmArgs.containsAll(googleJavaFormatJvmArgs)) problems << 'formatCheck changes the formatter JVM settings'
     try {
-        def steps = spotlessJava.stepsInternalRoundtrip.steps*.name
-        if (!steps.contains('google-java-format')) problems << "Spotless does not run google-java-format: $steps"
-        if (steps.any { it.toLowerCase().contains('toggle') || it.toLowerCase().contains('fence') }) {
-            problems << 'Spotless lets code switch formatting off (toggleOffOn)'
+        if (format.classpath.files != configurations.googleJavaFormat.files) problems << 'formatCheck uses another classpath'
+        def formatter = configurations.googleJavaFormat.incoming.resolutionResult.allComponents.find {
+            it.moduleVersion?.group == 'com.google.googlejavaformat' && it.moduleVersion?.name == 'google-java-format'
         }
-    } catch (Exception error) {
-        problems << "cannot read the Spotless steps (${error.class.simpleName}); fail closed"
+        if (formatter?.moduleVersion?.version != googleJavaFormatVersion) {
+            problems << "google-java-format is ${formatter?.moduleVersion?.version}, must be $googleJavaFormatVersion"
+        }
+    } catch (Exception error) {  // e.g. a forced version the lock file rejects: fail closed, name the gate
+        problems << "cannot resolve google-java-format $googleJavaFormatVersion (${error.message?.readLines()?.first()})"
     }
     def expectedChecks = googleChecks.asString()
     tasks.withType(Checkstyle).each { task ->

@@ -1,0 +1,23 @@
+name: guardrails
+# FF-SEC-GUARDRAILS-CI (quality/attributes.yaml, QA-S4): developer-only files change only in commits a code
+# owner signed. Require the "developer-only-files" job in branch protection.
+# pull_request_target runs this workflow, the script and the rules from the base branch, so a pull request
+# cannot change them. The job never checks out or runs code from the pull request, which keeps
+# pull_request_target safe here; its token can only read.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  developer-only-files:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to full commit SHAs; the tag is in the comment. Base branch only.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: '${{ github.event.pull_request.base.sha }}' }
+      - run: python3 scripts/agent-hooks/integrity_ci.py
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}

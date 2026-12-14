@@ -3,3 +3,5 @@
 # Each check must serve a scenario in quality/attributes.yaml, and each scenario needs a check.
 FF-SEC-SECRETS      verify  Trivy secret scan (scripts/security.sh)
 FF-SEC-DEPENDENCIES verify  uses=security.trivy.severity Trivy vulnerability and misconfiguration scan (scripts/security.sh)
+FF-SEC-GUARDRAILS   verify  Developer-only files unchanged or changed in signed commits; strict agent sandbox (scripts/agent-hooks/integrity.py)
+FF-SEC-GUARDRAILS-CI ci     Pull request commits that change developer-only files are signed by a code owner (.github/workflows/guardrails.yml)

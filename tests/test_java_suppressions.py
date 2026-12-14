@@ -66,7 +66,6 @@ class SuppressionsTest(unittest.TestCase):
                      'class A {\n  @Disabled\n  void t() {}\n}\n',
                      'class A {\n  @org.junit.Ignore\n  void t() {}\n}\n',
                      'class A {\n  void t() { Assumptions.assumeTrue(false); }\n}\n',
-                     'class A {\n  // spotless:off\n  int  b;\n}\n',
                      'class A {\n  String q = "x"; // lgtm[java/sql-injection]\n}\n',
                      'class A {\n  // codeql[java/sql-injection]\n  String q;\n}\n'):
             with self.subTest(java=java):
