@@ -135,11 +135,11 @@ attributes:
       - id: QA-M5
         title: The architecture is documented before it is built
         source: developer or agent
-        stimulus: adds or changes a building block, a diagram or an architecture decision
+        stimulus: adds a top-level building block, a diagram or an architecture decision
         artifact: docs/architecture/arc42.md and its diagrams
         environment: design phase of any change
-        response: the arc42 document and its diagrams-as-code sources are updated with the change
-        response_measure: 0 missing or empty sections in the architecture document, 0 out-of-date generated parts, 0 diagrams or building blocks without a valid PlantUML or Mermaid source
+        response: the arc42 document and its diagrams-as-code sources describe it; other changes need no documentation update
+        response_measure: 0 missing sections in the architecture document, 0 diagrams or top-level building blocks without a valid PlantUML or Mermaid source
         fitness_functions: [FF-MNT-ARCH-DOCS]
       # Design-time scenario about the product (modifiability), verified by an architecture rule:
       #  - id: QA-M9

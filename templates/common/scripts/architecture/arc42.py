@@ -7,13 +7,16 @@
 Generated parts sit between "<!-- arc42:generated NAME -->" or "<!-- arc42:diagram PATH -->" and
 "<!-- arc42:end -->": quality goals and requirements from quality/attributes.yaml, the decision index from
 docs/adr/, and each diagram's source (PlantUML .puml or Mermaid .mmd, relative to docs/architecture/).
-The check also requires:
-  - all 12 arc42 sections, none empty ("TODO(arc42)" lines are reported, not failed);
-  - every diagram in docs/architecture/diagrams/ in the document, every referenced diagram valid;
-  - no diagram-tool files (draw.io, Visio, Excalidraw...) anywhere, and images in docs/ only next to the
-    diagram source they were rendered from;
-  - every building block of the code (scripts/lang/building_blocks.py, if the language has one) named in a
-    diagram, so the design is updated before the code.
+The rules are deliberately high level: the document must exist and stay true, but an ordinary commit does
+not have to touch it. The check fails only on:
+  - a missing document or a missing arc42 section heading;
+  - a diagram that is not code: a referenced or embedded source that is missing or invalid, a diagram in
+    docs/architecture/diagrams/ that is not in the document, a diagram-tool file (draw.io, Visio,
+    Excalidraw...), or an image in docs/ without the PlantUML/Mermaid source it was rendered from;
+  - a top-level building block of the code (scripts/lang/building_blocks.py, if the language has one) that
+    is in no diagram: a new one is an architecture change, so the design is updated before the code.
+It reports, without failing: empty sections, "TODO(arc42)" lines and out-of-date generated parts
+(scripts/verify.sh runs generate first, so they are refreshed without anyone editing the document).
 """
 import os
 import re
@@ -151,17 +154,17 @@ def check_sections(text, problems, warnings):
         body = [line for line in text[headings[index].end():end].splitlines()
                 if line.strip() and not line.lstrip().startswith("#")]
         if not body:
-            problems.append(f"{DOC}: section '{number}. {title}' is empty")
+            warnings.append(f"{DOC}: section '{number}. {title}' is empty")
     todo = text.count(TODO)
     if todo:
         warnings.append(f"{DOC}: {todo} {TODO} line(s) still to write")
 
 
-def check_current(text, problems):
+def check_current(text, warnings):
     expected = render(text)
     if expected != text:
         stale = [m.group(3) for m, e in zip(BLOCK.finditer(text), BLOCK.finditer(expected)) if m.group(0) != e.group(0)]
-        problems.append(f"{DOC}: generated parts are out of date ({', '.join(stale) or 'structure'}); run "
+        warnings.append(f"{DOC}: generated parts are out of date ({', '.join(stale) or 'structure'}); run "
                         "python3 scripts/architecture/arc42.py generate")
 
 
@@ -280,7 +283,7 @@ def check():
     else:
         text = read(DOC)
         check_sections(text, problems, warnings)
-        check_current(text, problems)
+        check_current(text, warnings)
         check_diagrams(text, problems, warnings)
     check_files(problems)
     check_building_blocks(problems)
@@ -307,13 +310,13 @@ def main():
     for line in problems:
         print(f"FAIL {line}")
     for line in warnings:
-        print(f"TODO {line}")
+        print(f"NOTE {line}")
     if "--result" in sys.argv:
         result = sys.argv[sys.argv.index("--result") + 1]
         os.makedirs(os.path.dirname(path(result)), exist_ok=True)
         with open(path(result), "w", encoding="utf-8") as handle:
             detail = f"{len(problems)} problem(s): {problems[0]}" if problems else (
-                f"{len(warnings)} TODO(arc42) item(s) left" if warnings else "complete and current")
+                f"{len(warnings)} note(s): {warnings[0]}" if warnings else "complete and current")
             handle.write(("fail " if problems else "pass ") + detail + "\n")
     return 1 if problems else 0
 

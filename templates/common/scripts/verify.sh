@@ -13,6 +13,8 @@ status=0
 python3 scripts/agent-hooks/integrity.py --record || status=1
 ./scripts/security.sh || status=1
 ./scripts/lang/verify.sh || status=1
+# The arc42 document's generated parts are refreshed, never a reason to fail (arc42.py explains the rules).
+python3 scripts/architecture/arc42.py generate || status=1
 python3 scripts/architecture/arc42.py check --result build/verify/results/FF-MNT-ARCH-DOCS || status=1
 echo
 python3 scripts/quality/catalogue.py report || status=1
