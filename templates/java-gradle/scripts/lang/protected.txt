@@ -10,6 +10,7 @@ block gradlew
 block gradlew.bat
 block src/test/java/bdd/
 ask   src/test/java/architecture/
+ask   docs/architecture/diagrams/building-blocks.puml
 # ArchUnit reads these from any classpath root (main or test resources).
 ask   **/archunit.properties
 ask   **/archunit_ignore_patterns.txt

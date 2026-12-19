@@ -132,6 +132,15 @@ attributes:
         response: weak tests are rejected
         response_measure: mutation score >= {mutation.score.minimum} %
         fitness_functions: [FF-MNT-MUTATION]
+      - id: QA-M5
+        title: The architecture is documented before it is built
+        source: developer or agent
+        stimulus: adds a top-level building block, a diagram or an architecture decision
+        artifact: docs/architecture/arc42.md and its diagrams
+        environment: design phase of any change
+        response: the arc42 document and its diagrams-as-code sources describe it; other changes need no documentation update
+        response_measure: 0 missing sections in the architecture document, 0 diagrams or top-level building blocks without a valid PlantUML or Mermaid source
+        fitness_functions: [FF-MNT-ARCH-DOCS]
       # Design-time scenario about the product (modifiability), verified by an architecture rule:
       #  - id: QA-M9
       #    title: A new payment provider is an adapter

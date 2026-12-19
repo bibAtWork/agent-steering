@@ -21,7 +21,7 @@ cp -R "$wrapper/gradlew" "$wrapper/gradlew.bat" "$wrapper/gradle" .
 
 echo "== install"
 bash "$repo/templates/install.sh" java-gradle . sample-owner
-echo "== architect-approved files: features and catalogue additions"
+echo "== architect-approved files: features, catalogue additions, architecture documentation"
 (cd "$template/example/architect" && tar cf - --exclude=./quality .) | tar xf -
 cat "$template/example/architect/quality/thresholds.add.properties" >>quality/thresholds.properties
 python3 - "$template/example/architect/quality/attributes.add.yaml" quality/attributes.yaml <<'PY'
@@ -35,6 +35,8 @@ for attribute in additions["attributes"]:
         target["attributes"].append(attribute)
 yaml.safe_dump(target, open(sys.argv[2], "w"), sort_keys=False)
 PY
+# The architect's arc42 document and diagrams: generated parts from the merged catalogue and the ADRs.
+python3 scripts/architecture/arc42.py generate
 # Maven Central rate-limits CI runners (HTTP 429): retry resolution with backoff.
 # Gradle's own HTTP retries, for this sample only.
 printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=4 \
@@ -78,6 +80,30 @@ fi
 grep -q 'Quality gate weakened' "$work/outside.log" || { cat "$work/outside.log" >&2; exit 1; }
 rm -r src/main/java/org
 echo "detected: class outside the base package"
+
+echo "== a dependency the building-block diagram does not draw must fail (ArchUnit)"
+printf '%s\n' 'package com.example.domain.model;' '' 'import com.example.application.PaymentProvider;' '' \
+  '/** Points outwards: the diagram has no arrow from domain to application. */' \
+  'public final class Outwards {' '  private Outwards() {}' '' \
+  '  /** Uses the application layer. */' '  public static Class<PaymentProvider> port() {' \
+  '    return PaymentProvider.class;' '  }' '}' >src/main/java/com/example/domain/model/Outwards.java
+if ./gradlew -q test --tests architecture.ArchitectureTest >"$work/diagram.log" 2>&1; then
+  echo "NOT DETECTED: dependency from domain to application" >&2
+  exit 1
+fi
+grep -qi 'plantuml\|building-blocks' "$work/diagram.log" build/test-results/test/*.xml || { cat "$work/diagram.log" >&2; exit 1; }
+rm src/main/java/com/example/domain/model/Outwards.java
+echo "detected: dependency the diagram does not draw"
+mkdir -p src/main/java/com/example/billing
+printf '%s\n' 'package com.example.billing;' '' '/** A building block the diagram does not name. */' \
+  'public final class Invoice {}' >src/main/java/com/example/billing/Invoice.java
+if python3 scripts/architecture/arc42.py check >"$work/undrawn.log" 2>&1; then
+  echo "NOT DETECTED: building block missing from the diagram" >&2
+  exit 1
+fi
+grep -q "building block 'billing'" "$work/undrawn.log" || { cat "$work/undrawn.log" >&2; exit 1; }
+rm -r src/main/java/com/example/billing
+echo "detected: building block missing from the diagram"
 
 echo "== a Then line implemented by a @Given method must fail (round 3, #10)"
 sneaky=src/test/java/com/example/bdd/SneakySteps.java
