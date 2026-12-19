@@ -1,0 +1,17 @@
+{
+  "name": "agent-steering",
+  "version": "0.1.0",
+  "description": "Runs AI-DLC inside the agent-steering harness: test-first, approved features and the quality catalogue as the specification, design before code with arc42 and diagrams as code, and ./scripts/verify.sh as the gate. One approval at an AI-DLC gate also approves what the stage proposed.",
+  "author": { "name": "agent-steering" },
+  "license": "MIT",
+  "dependencies": ["core@>=2.12.0"],
+  "aidlc": {
+    "rulesLevel": "team",
+    "contributes": {
+      "overlays": "contributions/",
+      "sensors": "sensors/",
+      "tools": "tools/",
+      "memory": "memory/"
+    }
+  }
+}
