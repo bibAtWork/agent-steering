@@ -66,6 +66,7 @@ class Arc42Test(InstalledRepo):
         self.assertIn("```mermaid", text, "diagram sources are embedded")
         result = self.assertPasses()
         self.assertIn("TODO", result.stdout, "unfilled sections are reported")
+        self.assertEqual(list(self.repo.glob("scripts/**/__pycache__")), [], "no bytecode in developer-only folders")
 
     def test_result_file_for_the_quality_summary(self):
         result = self.arc42("check", "--result", "build/verify/results/FF-MNT-ARCH-DOCS")
