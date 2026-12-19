@@ -21,7 +21,7 @@ cp -R "$wrapper/gradlew" "$wrapper/gradlew.bat" "$wrapper/gradle" .
 
 echo "== install"
 bash "$repo/templates/install.sh" java-gradle . sample-owner
-echo "== architect-approved files: features and catalogue additions"
+echo "== architect-approved files: features, catalogue additions, architecture documentation"
 (cd "$template/example/architect" && tar cf - --exclude=./quality .) | tar xf -
 cat "$template/example/architect/quality/thresholds.add.properties" >>quality/thresholds.properties
 python3 - "$template/example/architect/quality/attributes.add.yaml" quality/attributes.yaml <<'PY'
@@ -35,6 +35,8 @@ for attribute in additions["attributes"]:
         target["attributes"].append(attribute)
 yaml.safe_dump(target, open(sys.argv[2], "w"), sort_keys=False)
 PY
+# The architect's arc42 document and diagrams: generated parts from the merged catalogue and the ADRs.
+python3 scripts/architecture/arc42.py generate
 # Maven Central rate-limits CI runners (HTTP 429): retry resolution with backoff.
 # Gradle's own HTTP retries, for this sample only.
 printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=4 \

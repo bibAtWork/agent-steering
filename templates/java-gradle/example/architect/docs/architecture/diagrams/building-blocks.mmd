@@ -1,0 +1,8 @@
+%% Dependencies point inwards: application uses domain, domain uses nothing (enforced by the architecture tests).
+flowchart TB
+  subgraph shop[Order service]
+    application["application<br/>use cases: PlaceOrder<br/>port: PaymentProvider"]
+    domain["domain<br/>model: Order, OrderStatus"]
+  end
+  application --> domain
+  application -. port .-> provider[(Payment provider)]
