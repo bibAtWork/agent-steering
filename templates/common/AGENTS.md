@@ -23,7 +23,7 @@
 - Approve your own scenario: removing or changing the `@proposed` tag is the architect's approval.
 
 ## Done means
-`./scripts/verify.sh` passes (it prints a summary per quality attribute), `docs/architecture/arc42.md` describes the change, and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
+`./scripts/verify.sh` passes (it prints a summary per quality attribute), `docs/architecture/arc42.md` is still true (update it when the architecture changed, not for every change), and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
 
 ## Conflicts
 If two sources disagree (style guide, STEERING.md, existing code, a request), ask. Do not pick one yourself.

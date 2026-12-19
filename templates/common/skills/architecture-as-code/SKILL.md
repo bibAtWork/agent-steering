@@ -14,7 +14,7 @@ Diagrams are code: PlantUML (`.puml`) or Mermaid (`.mmd`) only. Never draw.io, V
 
 1. Read the sources before designing.
 2. Design step, before any code: create or update the diagrams for the change (context, building blocks, a sequence diagram per important runtime scenario). Every top-level package of the code must appear in a diagram. Embed a new diagram in the matching arc42 section with `<!-- arc42:diagram diagrams/<file> -->` followed by `<!-- arc42:end -->`, and update the section's text.
-3. Run `python3 scripts/architecture/arc42.py generate`, then `python3 scripts/architecture/arc42.py check`. Never edit the parts between `arc42:` markers by hand.
+3. Run `python3 scripts/architecture/arc42.py generate`, then `python3 scripts/architecture/arc42.py check` (`./scripts/verify.sh` does both). Never edit the parts between `arc42:` markers by hand. Keep the document high level: update it when the architecture changes (building blocks, external systems, important runtime flows, decisions), not for every change.
 4. If the change fits the rules, implement it.
 5. If it does not fit, stop. Describe the rule, why it blocks you, and the options. Wait for the architect's decision.
 6. After approval, record the decision in `docs/adr/` (title line `# <number>. <title>`) and run `generate` again. Then change the rule: Claude Code asks the user to confirm your edit of the architecture test; Kiro blocks it, so give the user the exact change to make. Never change a rule through the shell.
