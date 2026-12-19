@@ -48,6 +48,12 @@ class Arc42Test(InstalledRepo):
         for fragment in fragments:
             self.assertIn(fragment, result.stdout + result.stderr)
 
+    def assertReports(self, *fragments):
+        """High-level rule: reported for the author, but no reason to fail the build or change the doc."""
+        result = self.assertPasses()
+        for fragment in fragments:
+            self.assertIn(fragment, result.stdout)
+
     def assertPasses(self):
         result = self.arc42("check")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -79,37 +85,39 @@ class Arc42Test(InstalledRepo):
         (self.repo / DOC).write_text(self.doc().replace("## 7. Deployment View", "## 7. Deployment"))
         self.assertFails("7. Deployment View")
 
-    def test_empty_section_fails(self):
+    def test_empty_section_is_reported_not_failed(self):
         text = self.doc()
         start = text.index("## 11. Risks and Technical Debts")
         end = text.index("## 12. Glossary")
         (self.repo / DOC).write_text(text[:start] + "## 11. Risks and Technical Debts\n\n" + text[end:])
-        self.assertFails("11. Risks and Technical Debts", "empty")
+        self.assertReports("11. Risks and Technical Debts", "empty")
 
     def test_missing_document_fails(self):
         (self.repo / DOC).unlink()
         self.assertFails(DOC)
 
-    # ------------------------------------------------------------ generated parts stay current
+    # ------------------------------------------------------------ generated parts: refreshed, never a failure
 
-    def test_catalogue_change_makes_the_document_stale_until_generated(self):
+    def test_catalogue_change_is_reported_and_picked_up_by_generate(self):
         catalogue = self.repo / "quality/attributes.yaml"
         catalogue.write_text(catalogue.read_text().replace("No secrets in the repository",
                                                            "No credentials in the repository"))
-        self.assertFails("out of date", "generate")
+        self.assertReports("out of date", "generate")
         self.assertEqual(self.arc42("generate").returncode, 0)
         self.assertIn("No credentials in the repository", self.doc())
-        self.assertPasses()
+        self.assertNotIn("out of date", self.assertPasses().stdout)
 
-    def test_hand_edited_generated_part_fails(self):
+    def test_hand_edited_generated_part_is_restored_by_generate(self):
         (self.repo / DOC).write_text(self.doc().replace("QA-S1", "QA-S1 (waived)", 1))
-        self.assertFails("out of date")
+        self.assertReports("out of date")
+        self.arc42("generate")
+        self.assertNotIn("(waived)", self.doc())
 
     def test_decisions_index_lists_the_adrs(self):
         adr = self.repo / "docs/adr/0001-use-postgres.md"
         adr.parent.mkdir(parents=True)
         adr.write_text("# 1. Use PostgreSQL for orders\n\nStatus: accepted\n")
-        self.assertFails("out of date")
+        self.assertReports("out of date")
         self.arc42("generate")
         self.assertIn("[1. Use PostgreSQL for orders](../adr/0001-use-postgres.md)", self.doc())
         self.assertPasses()
@@ -117,7 +125,7 @@ class Arc42Test(InstalledRepo):
     def test_diagram_source_change_is_embedded_by_generate(self):
         context = self.repo / DIAGRAMS / "context.mmd"
         context.write_text(context.read_text() + "  system --> bank[Bank]\n")
-        self.assertFails("out of date")
+        self.assertReports("out of date")
         self.arc42("generate")
         self.assertIn("bank[Bank]", self.doc())
         self.assertPasses()
@@ -185,7 +193,11 @@ class Arc42VerifyTest(InstalledRepo):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("FF-MNT-ARCH-DOCS", (self.repo / "scripts/checks.txt").read_text())
         self.assertIn("FF-MNT-ARCH-DOCS", (self.repo / "quality/attributes.yaml").read_text())
-        self.assertIn("scripts/architecture/arc42.py check", (self.repo / "scripts/verify.sh").read_text())
+        verify = (self.repo / "scripts/verify.sh").read_text()
+        self.assertIn("scripts/architecture/arc42.py check", verify)
+        self.assertLess(verify.index("scripts/architecture/arc42.py generate"),
+                        verify.index("scripts/architecture/arc42.py check"),
+                        "verify refreshes the generated parts, so they are never a reason to fail")
 
     def test_architecture_docs_are_owned_by_the_architect_and_editable_by_the_agent(self):
         owners = (self.repo / ".github/CODEOWNERS").read_text()
