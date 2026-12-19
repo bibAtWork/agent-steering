@@ -4,12 +4,13 @@
 A person's approval at an AI-DLC stage gate (GATE_APPROVED in the intent's audit trail, which only AI-DLC's
 engine writes, after its hook recorded the person's own message) also approves what that stage proposed for
 the architect-approvable files, so the person is not asked a second time:
-  - a feature file the stage wrote, tagged @proposed and marked "# AI-DLC: <intent folder> <stage>", may be
-    promoted: the edit removes the @proposed tag and changes nothing else;
+  - a feature file the stage wrote, tagged @proposed, marked "# AI-DLC: <intent folder> <stage>" and named by
+    its path in one of the stage's documents the person reviewed, may be promoted: the edit removes the
+    @proposed tag and changes nothing else;
   - quality/attributes.yaml and quality/thresholds.properties may take the new scenarios and new thresholds
     of the stage's quality-proposal.yaml, and nothing else (changing an existing one still needs the architect).
-The approval counts only if it is newer than the last change to the feature or proposal, so it covers what
-the person saw. Everything else stays as before: Claude Code asks, Kiro blocks. AI-DLC calls its approval
+The approval counts only if it is newer than the last change to the feature, the document naming it or the
+proposal, so it covers what the person saw. Everything else stays as before: Claude Code asks, Kiro blocks. AI-DLC calls its approval
 record a guardrail, not a security boundary; code owner review of the pull request stays the gate.
 
   aidlc_gates.py check [--result FILE]   FF-SEC-AIDLC: skipped without AI-DLC (no aidlc/spaces/); otherwise
@@ -132,6 +133,17 @@ def promote(text):
     return "".join(out)
 
 
+def named_in_stage(intent, stage, relative):
+    """True if one of the stage's documents, unchanged since the approval, names the file by its path."""
+    for document in glob.glob(os.path.join(project(intent), "**", stage, "*.md"), recursive=True):
+        try:
+            if relative in read(document) and approved_since(intent, stage, document):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def feature_promotion(path, current, result):
     """Reason the promotion is approved at an AI-DLC gate, or None."""
     origin = ORIGIN.search(current)
@@ -140,7 +152,8 @@ def feature_promotion(path, current, result):
     if result is None or result != promote(current):
         return None
     intent, stage = origin.groups()
-    if approved_since(intent, stage, path):
+    relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
+    if approved_since(intent, stage, path) and named_in_stage(intent, stage, relative):
         return f"approved at the AI-DLC {stage} gate of {intent}"
     return None
 

@@ -28,7 +28,9 @@ the AI-DLC stage gate is that approval:
   only when all of the following hold:
   - the edit does exactly that and nothing else;
   - the approval is for that stage of that intent;
-  - the approval is newer than the last change to the feature or proposal, so it covers what the person saw.
+  - the feature is named by its path in that stage's own document (`requirements.md`, `stories.md`);
+  - the approval is newer than the last change to the feature, that document or the proposal, so it covers
+    what the person saw.
 - Anything else still needs the architect. That includes changing an existing scenario or threshold, adding an
   attribute, or a feature without an AI-DLC origin. In Kiro, which cannot ask, the gate approval is now the
   way to promote without handing the edit to a person.

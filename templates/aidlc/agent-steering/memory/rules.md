@@ -30,8 +30,9 @@ rules below hold in every plan; the Stop hook and CI run `./scripts/verify.sh` w
 
 - Behaviour goes into feature files in the features folder of `docs/language.md`, tagged `@proposed` before
   `Feature:`, with a first line `# AI-DLC: <this intent's record folder> <stage slug>`, for example
-  `# AI-DLC: aidlc/spaces/default/intents/261219-orders requirements-analysis`. Quality attribute scenarios
-  carry their id as a tag (`@QA-R3`).
+  `# AI-DLC: aidlc/spaces/default/intents/261219-orders requirements-analysis`. Name the feature by its path
+  in the stage's own document (`requirements.md`, `stories.md`). Quality attribute scenarios carry their id as
+  a tag (`@QA-R3`).
 - New quality scenarios and thresholds go into `quality-proposal.yaml` in the stage's own folder, never straight
   into `quality/`:
   ```yaml

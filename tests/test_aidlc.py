@@ -120,6 +120,11 @@ class AidlcRepo(InstalledRepo):
 class OneApprovalTest(AidlcRepo):
     """A person's approval at an AI-DLC stage gate also approves what that stage proposed."""
 
+    def setUp(self):
+        super().setUp()
+        self.write(f"{INTENT}/inception/requirements-analysis/requirements.md",
+                   f"# Requirements\n\nFR1: orders survive a slow provider ({FEATURE})\n")
+
     def test_without_a_gate_approval_promotion_still_asks(self):
         self.write(FEATURE, PROPOSED)
         self.assertEqual(self.edit(FEATURE, "@proposed @reliability", "@reliability"), ASK)
@@ -160,6 +165,12 @@ class OneApprovalTest(AidlcRepo):
                                     "Write"), ASK)
         self.assertEqual(self.guard("write", {"file_path": str(self.repo / FEATURE), "content": PROMOTED}, True,
                                     "Write"), ALLOW)
+
+    def test_feature_the_reviewed_documents_do_not_name_is_not_approved(self):
+        self.write(f"{INTENT}/inception/requirements-analysis/requirements.md", "# Requirements\n\nFR1\n")
+        self.write(FEATURE, PROPOSED)
+        self.approve("requirements-analysis", time.time() - 60)
+        self.assertEqual(self.edit(FEATURE, "@proposed @reliability", "@reliability"), ASK)
 
     def test_feature_without_an_ai_dlc_origin_needs_the_architect(self):
         self.write(FEATURE, PROPOSED.split("\n", 1)[1])
