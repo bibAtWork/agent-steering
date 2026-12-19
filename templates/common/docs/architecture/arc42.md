@@ -49,7 +49,7 @@ are reached.
 
 ## 5. Building Block View
 
-<!-- arc42:diagram diagrams/building-blocks.mmd -->
+<!-- arc42:diagram diagrams/building-blocks.puml -->
 <!-- arc42:end -->
 
 TODO(arc42): the responsibility of each building block and its interfaces. The architecture tests

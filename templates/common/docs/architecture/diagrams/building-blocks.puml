@@ -1,0 +1,6 @@
+@startuml
+' TODO(arc42): the building blocks (top-level packages or modules) and the dependencies between them.
+' Every building block in the code must appear here or in another diagram (scripts/architecture/arc42.py).
+' Languages that enforce this diagram replace it with their own (docs/language.md).
+[System]
+@enduml

@@ -51,7 +51,7 @@ outside through ports. Slow providers are handled with a timeout (ADR 1).
 
 ## 5. Building Block View
 
-<!-- arc42:diagram diagrams/building-blocks.mmd -->
+<!-- arc42:diagram diagrams/building-blocks.puml -->
 <!-- arc42:end -->
 
 | Building block | Responsibility |

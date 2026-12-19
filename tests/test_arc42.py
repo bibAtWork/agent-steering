@@ -180,8 +180,8 @@ class Arc42Test(InstalledRepo):
         source.parent.mkdir(parents=True)
         source.write_text("package com.acme.shop.billing;\n\nclass Invoice {}\n")
         self.assertFails("billing", "diagram")
-        blocks = self.repo / DIAGRAMS / "building-blocks.mmd"
-        blocks.write_text(blocks.read_text() + "  billing[Billing]\n")
+        blocks = self.repo / DIAGRAMS / "building-blocks.puml"
+        blocks.write_text(blocks.read_text().replace("@enduml", "[billing] <<com.acme.shop.billing..>>\n@enduml"))
         self.arc42("generate")
         self.assertPasses()
 
@@ -199,6 +199,13 @@ class Arc42VerifyTest(InstalledRepo):
                         verify.index("scripts/architecture/arc42.py check"),
                         "verify refreshes the generated parts, so they are never a reason to fail")
 
+    def test_java_building_block_diagram_is_enforced_by_archunit(self):
+        diagram = (self.repo / DIAGRAMS / "building-blocks.puml").read_text()
+        self.assertIn("<<com.example..>>", diagram, "every class of the base package is in a component")
+        test = (self.repo / "src/test/java/architecture/ArchitectureTest.java").read_text()
+        self.assertIn("adhereToPlantUmlDiagram", test)
+        self.assertIn("docs/architecture/diagrams/building-blocks.puml", test)
+
     def test_architecture_docs_are_owned_by_the_architect_and_editable_by_the_agent(self):
         owners = (self.repo / ".github/CODEOWNERS").read_text()
         self.assertIn("/docs/architecture/ @owner", owners)
@@ -206,6 +213,8 @@ class Arc42VerifyTest(InstalledRepo):
         self.assertEqual(self.guard("write", {"file_path": str(self.repo / DOC)}, True, "Write"), "allow")
         self.assertEqual(self.guard("write", {"file_path": str(self.repo / DIAGRAMS / "x.puml")}, True, "Write"),
                          "allow")
+        self.assertEqual(self.guard("write", {"file_path": str(self.repo / DIAGRAMS / "building-blocks.puml")}, True,
+                                    "Write"), "ask", "the Java building-block diagram is an ArchUnit rule")
         self.assertEqual(self.guard("write", {"file_path": str(self.repo / "scripts/architecture/arc42.py")}, True,
                                     "Write"), "block")
 
