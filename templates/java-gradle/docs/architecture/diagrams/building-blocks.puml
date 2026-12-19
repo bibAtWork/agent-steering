@@ -1,0 +1,7 @@
+@startuml
+' TODO(arc42): one component per top-level package of the base package, with an arrow for each
+' dependency the code may have. Replace com.example with your base package.
+' src/test/java/architecture/ArchitectureTest.java enforces this diagram (ArchUnit): a dependency
+' without an arrow fails the build. It is an architecture rule: the architect approves changes.
+[System] <<com.example..>>
+@enduml
