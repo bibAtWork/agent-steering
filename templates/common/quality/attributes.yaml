@@ -51,6 +51,15 @@ attributes:
         response: the agent's sandbox refuses the write; verify and the pull request check reject any such change that is not in a commit the developer signed
         response_measure: 0 changes to developer-only files outside commits signed by a code owner
         fitness_functions: [FF-SEC-GUARDRAILS, FF-SEC-GUARDRAILS-CI]
+      - id: QA-S5
+        title: AI-DLC approvals are a person's and AI-DLC follows the harness
+        source: an agent working in an AI-DLC workflow (templates/aidlc)
+        stimulus: promotes a proposed feature or quality scenario, or runs AI-DLC with rules that contradict the harness
+        artifact: approved features, quality/, AI-DLC memory and plugin selection
+        environment: any change in a project that uses AI-DLC; skipped without AI-DLC
+        response: only a person's approval at the AI-DLC stage gate replaces the architect's second approval; verify rejects promotions without it, a deselected plugin and a test-after posture
+        response_measure: 0 promoted features without a recorded gate approval, 0 AI-DLC spaces whose testing posture is not test-first
+        fitness_functions: [FF-SEC-AIDLC]
 
       # Runtime scenario: how the product behaves under attack. Write it as Gherkin tagged @QA-S9 and
       # put the number in thresholds.properties, for example:
