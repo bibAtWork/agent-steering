@@ -11,6 +11,7 @@ Sources of truth:
 - Decisions: ADRs in `docs/adr/`
 
 Diagrams are code: PlantUML (`.puml`) or Mermaid (`.mmd`) only. Never draw.io, Visio, Excalidraw or an image without its source. A rendered image in `docs/` needs its `.puml`/`.mmd` next to it.
+Where the language enforces the building-block diagram (`docs/language.md`, Java: ArchUnit), that diagram is an architecture rule: propose the change, and the architect approves it as in steps 5 and 6.
 
 1. Read the sources before designing.
 2. Design step, before any code: create or update the diagrams for the change (context, building blocks, a sequence diagram per important runtime scenario). Every top-level package of the code must appear in a diagram. Embed a new diagram in the matching arc42 section with `<!-- arc42:diagram diagrams/<file> -->` followed by `<!-- arc42:end -->`, and update the section's text.
