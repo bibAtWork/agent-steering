@@ -9,6 +9,8 @@ Usage: guard.py write|shell [--can-ask] < hook-payload.json
 Kiro has no "ask" decision for PreToolUse hooks, so there the same files are blocked.
 Approved Gherkin features are "ask" too; an agent may only add new feature files tagged @proposed
 at feature level, and edit those without removing the tag.
+With AI-DLC, a person's approval at a stage gate also approves what that stage proposed: those promotions are
+allowed without asking again (aidlc_gates.py).
 
 Paths are matched from the project root, case-insensitively (macOS and Windows file systems).
 Best effort only: a shell can always be tricked (a script file, a variable, an unknown tool).
@@ -43,7 +45,12 @@ COMMON_RULES = [(BLOCK, path) for path in (
     ".trivyignore", ".trivyignore.yaml", "trivy.yaml", "trivy-secret.yaml",
     # Git internals: hooks and the Stop hook's session markers.
     ".git/",
+    # The AI-DLC plugin that makes AI-DLC follow these rules (templates/aidlc).
+    ".aidlc-plugins/",
 )] + [(ASK, "quality/")]
+# Blocked for the agent's own tools only, not in the sandbox or the developer-only set: AI-DLC's engine,
+# which the agent runs, appends the audit trail that records the person's gate approvals (aidlc_gates.py).
+AGENT_TOOL_RULES = [(BLOCK, "aidlc/spaces/*/intents/*/audit/")]
 ROOTS = {ROOT, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))}
 GLOB_CHARS = re.compile(r"[*?\[]")
 PROJECT_VARIABLE = re.compile(r"^(\$\{?(CLAUDE_PROJECT_DIR|KIRO_PROJECT_DIR)\}?)")
@@ -81,14 +88,14 @@ class Finding:
 
 # ---------------------------------------------------------------- rules and paths
 
-def load_rules(casefold=True):
+def load_rules(casefold=True, agent_tools=False):
     try:
         with open(LANGUAGE_RULES, encoding="utf-8") as listing:
             text = listing.read()
     except OSError as error:
         raise GuardError(f"cannot read scripts/lang/protected.txt ({error.strerror}); "
                          "the language template is incomplete.") from error
-    rules = list(COMMON_RULES)
+    rules = list(COMMON_RULES) + (AGENT_TOOL_RULES if agent_tools else [])
     for number, line in enumerate(text.splitlines(), 1):
         line = line.split("#", 1)[0].strip()
         if not line:
@@ -125,7 +132,13 @@ def rule_level(rel, rules, contains):
             if hit and SEVERITY[level] > SEVERITY[worst]:
                 worst = level
             continue
-        hit = (rel + "/").startswith(rule) if rule.endswith("/") else rel == rule
+        if GLOB_CHARS.search(rule):  # e.g. aidlc/spaces/*/intents/*/audit/
+            parts = rel.split("/")
+            prefixes = ["/".join(parts[:end]) + ("/" if end < len(parts) or rule.endswith("/") else "")
+                        for end in range(1, len(parts) + 1)]
+            hit = any(fnmatch.fnmatchcase(prefix, rule) for prefix in prefixes)
+        else:
+            hit = (rel + "/").startswith(rule) if rule.endswith("/") else rel == rule
         if not hit and contains:
             hit = rel == "" or rule.startswith(rel + "/")
         if not hit and GLOB_CHARS.search(rel):
@@ -771,6 +784,35 @@ def feature_write_level(path, tool_input):
     return None if content and all(is_proposed(text) for text in content) else ASK
 
 
+def after_write(path, tool_input):
+    """(current text, text after this write); None for either when unknown."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            current = handle.read()
+    except OSError:
+        current = None
+    content = strings(tool_input, "content", "file_text")
+    if len(content) == 1:
+        return current, content[0]
+    return current, (edited(current, tool_input) if current is not None else None)
+
+
+def gate_approval(path, level, tool_input):
+    """Reason an AI-DLC stage gate already approved this write (aidlc_gates.py), or None: one approval, not two."""
+    if not os.path.isdir(os.path.join(ROOT, "aidlc", "spaces")):
+        return None
+    current, result = after_write(path, tool_input)
+    if current is None:
+        return None
+    try:
+        import aidlc_gates
+        if level == FEATURE:
+            return aidlc_gates.feature_promotion(path, current, result)
+        return aidlc_gates.catalogue_change(os.path.relpath(path, ROOT).replace(os.sep, "/"), current, result)
+    except Exception:  # noqa: BLE001  (an unreadable audit trail approves nothing; the usual rule applies)
+        return None
+
+
 def check_write(event, rules, finding):
     cwd = working_dir(event)
     paths = list(paths_in(event["tool_input"]))
@@ -779,10 +821,14 @@ def check_write(event, rules, finding):
     for path in paths:
         level = path_level(path, cwd, rules)
         shown = os.path.relpath(absolute(path, cwd), ROOT)
+        real = os.path.realpath(absolute(path, cwd))
         if level == FEATURE:
-            if feature_write_level(os.path.realpath(absolute(path, cwd)), event["tool_input"]):
+            if feature_write_level(real, event["tool_input"]) and not gate_approval(real, FEATURE,
+                                                                                    event["tool_input"]):
                 finding.add(ASK, f"{shown} is an approved feature. Agents may only add or edit feature files "
                                  "tagged @proposed (before 'Feature:') and must not remove that tag.")
+        elif level == ASK and gate_approval(real, ASK, event["tool_input"]):
+            continue
         elif level:
             finding.add(level, f"{shown} is a guardrail file.")
 
@@ -810,7 +856,7 @@ def main():
     except (ValueError, OSError) as error:
         block(f"guard could not read the hook input ({error}).")
     try:
-        rules = load_rules()
+        rules = load_rules(agent_tools=True)
     except GuardError as error:
         block(str(error))
     finding = Finding()
