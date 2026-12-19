@@ -2,7 +2,7 @@
 # The single gate, identical locally and in CI.
 # 1. Consistency: skills in sync; quality/attributes.yaml matches the registered checks and features.
 # 2. Every check runs and writes build/verify/results/<check id> (scripts/agent-hooks/integrity.py,
-#    scripts/security.sh, scripts/lang/verify.sh).
+#    scripts/security.sh, scripts/lang/verify.sh, scripts/architecture/arc42.py).
 # 3. Per-quality-attribute summary, by priority. Fails if any scenario or check fails.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -13,6 +13,7 @@ status=0
 python3 scripts/agent-hooks/integrity.py --record || status=1
 ./scripts/security.sh || status=1
 ./scripts/lang/verify.sh || status=1
+python3 scripts/architecture/arc42.py check --result build/verify/results/FF-MNT-ARCH-DOCS || status=1
 echo
 python3 scripts/quality/catalogue.py report || status=1
 exit $status

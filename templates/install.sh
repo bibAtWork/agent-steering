@@ -20,6 +20,7 @@ cp "$common/agents/kiro-hooks.json" "$stage/.kiro/hooks/guardrails.json"
 cp "$common/agents/kiro-sandbox.json" "$stage/.kiro/settings/sandbox.json"
 cp -R "$common/.github/." "$stage/.github/"
 cp "$here/../STEERING.md" "$stage/docs/STEERING.md"
+cp -R "$common/docs/architecture" "$stage/docs/"
 # Language files; example/ is this repository's sample project, quality/ is merged below.
 (cd "$lang" && tar cf - --exclude=./CODEOWNERS --exclude=./example --exclude=./quality --exclude=./agents .) |
   (cd "$stage" && tar xf -)
@@ -42,6 +43,7 @@ for file in "$lang"/quality/*; do
   [ -e "$file" ] && cat "$file" >>"$stage/quality/$(basename "$file")"
 done
 { printf '%s\n' /AGENTS.md /CLAUDE.md /.claude/ /.kiro/ /.github/ /scripts/ /quality/ /docs/STEERING.md /docs/language.md \
+    /docs/architecture/ /docs/adr/ \
     /.trivyignore /.trivyignore.yaml /trivy.yaml /trivy-secret.yaml
   grep -v '^\s*\(#\|$\)' "$lang/CODEOWNERS"; } | sed "s|\$| $owner|" >"$stage/.github/CODEOWNERS"
 chmod +x "$stage"/scripts/*.sh "$stage"/scripts/*/*.sh
@@ -58,4 +60,7 @@ fi
 (cd "$stage" && tar cf - .) | (cd "$target" && tar xf -)
 # The sandbox's protected paths come from the guard's rules and must exist (agent_config.py explains why).
 python3 "$target/scripts/agent-hooks/agent_config.py" render
+# The arc42 document's generated parts (quality goals and requirements, diagrams) from the merged catalogue.
+python3 "$target/scripts/architecture/arc42.py" generate ||
+  echo "warning: docs/architecture/arc42.md was not generated; run python3 scripts/architecture/arc42.py generate" >&2
 echo "Installed. See templates/README.md for the remaining steps."
