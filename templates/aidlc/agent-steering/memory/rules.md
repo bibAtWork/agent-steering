@@ -60,7 +60,9 @@ rules below hold in every plan; the Stop hook and CI run `./scripts/verify.sh` w
 ## Design before code
 
 - Diagrams are code: Mermaid (`.mmd`) or PlantUML (`.puml`) in `docs/architecture/diagrams/`, embedded in
-  `docs/architecture/arc42.md` (skill `architecture-as-code`). Never a drawing tool's file.
+  `docs/architecture/arc42.md` (skill `architecture-as-code`). Never a drawing tool's file. Where the language
+  enforces the building-block diagram (Java: ArchUnit reads `building-blocks.puml`), it is an architecture rule
+  that the architect approves.
 - Architecture decisions are ADRs in `docs/adr/` (`# <number>. <title>`). An AI-DLC `decisions.md` or
   `components.md` links to them and to the diagrams instead of keeping its own copy.
 - Keep arc42 high level: update it when the architecture changes, not for every change.
