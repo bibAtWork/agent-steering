@@ -11,6 +11,7 @@ python3 scripts/quality/catalogue.py check || { echo "quality/attributes.yaml or
 rm -rf build/verify && mkdir -p build/verify/results
 status=0
 python3 scripts/agent-hooks/integrity.py --record || status=1
+python3 scripts/agent-hooks/aidlc_gates.py check --result build/verify/results/FF-SEC-AIDLC || status=1
 ./scripts/security.sh || status=1
 ./scripts/lang/verify.sh || status=1
 # The arc42 document's generated parts are refreshed, never a reason to fail (arc42.py explains the rules).

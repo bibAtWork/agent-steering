@@ -43,7 +43,7 @@ for file in "$lang"/quality/*; do
   [ -e "$file" ] && cat "$file" >>"$stage/quality/$(basename "$file")"
 done
 { printf '%s\n' /AGENTS.md /CLAUDE.md /.claude/ /.kiro/ /.github/ /scripts/ /quality/ /docs/STEERING.md /docs/language.md \
-    /docs/architecture/ /docs/adr/ \
+    /docs/architecture/ /docs/adr/ /.aidlc-plugins/ '/aidlc/spaces/*/memory/' \
     /.trivyignore /.trivyignore.yaml /trivy.yaml /trivy-secret.yaml
   grep -v '^\s*\(#\|$\)' "$lang/CODEOWNERS"; } | sed "s|\$| $owner|" >"$stage/.github/CODEOWNERS"
 chmod +x "$stage"/scripts/*.sh "$stage"/scripts/*/*.sh

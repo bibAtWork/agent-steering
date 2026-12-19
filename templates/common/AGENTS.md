@@ -13,14 +13,14 @@
 - Design principles are in `docs/STEERING.md`. Read the relevant section when designing or refactoring.
 
 ## Guardrail files
-- Developer-only: hooks and `scripts/`, CI (`.github/`), agent configuration (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.kiro/`) and the build quality wiring (`block` lines in `scripts/lang/protected.txt`). Your edits are blocked, your shell commands cannot write them (sandbox), and a change counts only in a commit the developer signed: `./scripts/verify.sh` fails on any other change, including one made by code you wrote. If one needs to change, describe the change and ask the user to make it.
+- Developer-only: hooks and `scripts/`, CI (`.github/`), agent configuration (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.kiro/`, `.aidlc-plugins/`) and the build quality wiring (`block` lines in `scripts/lang/protected.txt`). Your edits are blocked, your shell commands cannot write them (sandbox), and a change counts only in a commit the developer signed: `./scripts/verify.sh` fails on any other change, including one made by code you wrote. If one needs to change, describe the change and ask the user to make it.
 - Architect-approvable: the quality catalogue and thresholds (`quality/`), architecture rules and approved feature files (`ask` and `feature` lines in `scripts/lang/protected.txt`). Record the decision in `docs/adr/` first. Claude Code then asks the user to approve your edit; Kiro blocks it, so ask the user to make it.
 
 ## Never, without explicit human approval
 - Weaken, skip or delete a test, rule, threshold or suppression to make a build pass.
 - Work around a blocked edit through the shell, a script or another tool. Stop and ask.
 - Set `SKIP_SECURITY` or any `TRIVY_*` variable. They are human-only.
-- Approve your own scenario: removing or changing the `@proposed` tag is the architect's approval.
+- Approve your own scenario: removing or changing the `@proposed` tag is the architect's approval. With AI-DLC, the person's approval at the stage gate that proposed it counts (the plugin's rules say how).
 
 ## Done means
 `./scripts/verify.sh` passes (it prints a summary per quality attribute), `docs/architecture/arc42.md` is still true (update it when the architecture changed, not for every change), and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
