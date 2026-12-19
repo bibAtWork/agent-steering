@@ -32,7 +32,8 @@ PROMOTED = PROPOSED.replace("@proposed @reliability", "@reliability")
 SCENARIO = {"id": "QA-R9", "title": "Orders stay pending while the provider is down",
             "source": "payment provider", "stimulus": "does not respond", "artifact": "order service",
             "environment": "normal operation", "response": "the order is payment pending",
-            "response_measure": "within {payment.pending.max.seconds} s", "fitness_functions": ["FF-FUN-ACCEPTANCE"]}
+            "response_measure": "within {payment.pending.max.seconds} s", "fitness_functions": ["FF-FUN-ACCEPTANCE"],
+            "gherkin": True}
 PAST = 1_700_000_000  # 2023-11-14: files are older than the approvals below unless a test says otherwise
 
 
@@ -286,6 +287,81 @@ class AidlcInstallTest(AidlcRepo):
         result = run(["bash", str(AIDLC_INSTALL), str(self.repo)], cwd=REPO, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("aidlc config", result.stderr)
+
+
+class AidlcSensorTest(AidlcRepo):
+    """The plugin's gate sensors relay scripts/agent-hooks/aidlc_sensor.py: AI-DLC's verdict line, exit 0."""
+
+    def sensor(self, name, output_path=""):
+        result = run([sys.executable, str(self.repo / "scripts/agent-hooks/aidlc_sensor.py"), name, "--stage", "x",
+                      "--output-path", output_path], cwd=self.repo, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        verdict = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(verdict["findings_count"], len(verdict["findings"]))
+        return verdict
+
+    def test_quality_proposal_that_fits_the_catalogue_passes(self):
+        self.write(FEATURE, PROPOSED.replace("  Scenario:", "  @QA-R9\n  Scenario:")
+                   .replace('"payment pending"', '"payment pending" within 2 s'))
+        path = self.proposal()
+        self.assertTrue(self.sensor("quality-proposal", str(path.parent / "x.md"))["pass"])
+
+    def test_quality_proposal_breaking_the_catalogue_rules_fails(self):
+        path = self.proposal(scenario=dict(SCENARIO, response_measure="within 5 s"))
+        verdict = self.sensor("quality-proposal", str(path.parent / "x.md"))
+        self.assertFalse(verdict["pass"])
+        self.assertIn("hard-coded number", " ".join(verdict["findings"]))
+        unknown = self.write(f"{INTENT}/construction/orders/nfr-requirements/quality-proposal.yaml",
+                             "attributes:\n  XYZ: []\n")
+        self.assertIn("XYZ", " ".join(self.sensor("quality-proposal", str(unknown))["findings"]))
+
+    def test_architecture_sensor_is_the_arc42_check(self):
+        self.assertTrue(self.sensor("architecture")["pass"])
+        doc = self.repo / "docs/architecture/arc42.md"
+        text = doc.read_text()
+        try:
+            doc.unlink()
+            verdict = self.sensor("architecture")
+            self.assertFalse(verdict["pass"])
+            self.assertIn("arc42.md", " ".join(verdict["findings"]))
+        finally:
+            doc.write_text(text)
+
+    def test_verify_sensor_runs_once_per_working_tree_state(self):
+        verify = self.repo / "scripts/verify.sh"
+        original = verify.read_text()
+        counter = self.repo / "build/verify-runs"
+        counter.unlink(missing_ok=True)
+        try:
+            verify.write_text("#!/usr/bin/env bash\necho run >> build/verify-runs\n"
+                              "echo 'FAIL QA-S1 secrets'; exit 1\n")
+            first = self.sensor("verify", "summary.md")
+            self.assertFalse(first["pass"])
+            self.assertIn("FAIL QA-S1 secrets", first["findings"])
+            self.assertEqual(self.sensor("verify", "test-results.md"), first)
+            self.assertEqual(counter.read_text().count("run"), 1, "a second deliverable reuses the verdict")
+            (self.repo / "src/changed.txt").parent.mkdir(exist_ok=True)
+            (self.repo / "src/changed.txt").write_text("changed")
+            self.sensor("verify", "summary.md")
+            self.assertEqual(counter.read_text().count("run"), 2, "a changed tree runs verify again")
+        finally:
+            verify.write_text(original)
+            (self.repo / "src/changed.txt").unlink(missing_ok=True)
+
+    @unittest.skipUnless(shutil.which("bun"), "bun is not installed")
+    def test_typescript_worker_relays_the_verdict_and_never_passes_without_one(self):
+        worker = PLUGIN / "tools" / "aidlc-sensor-steering-architecture.ts"
+        result = run(["bun", str(worker), "--stage", "domain-design", "--output-path", "x.md"], cwd=self.repo)
+        self.assertTrue(json.loads(result.stdout)["pass"], result.stdout)
+        sensor = self.repo / "scripts/agent-hooks/aidlc_sensor.py"
+        original = sensor.read_text()
+        try:
+            sensor.write_text("import sys\nsys.exit(3)\n")
+            verdict = json.loads(run(["bun", str(worker), "--output-path", "x.md"], cwd=self.repo).stdout)
+            self.assertFalse(verdict["pass"])
+            self.assertEqual(verdict["findings_count"], 1)
+        finally:
+            sensor.write_text(original)
 
 
 # AI-DLC's validator (aidlc plugin validate) is not run here; these are the rules it documents
