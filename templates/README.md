@@ -1,6 +1,7 @@
 # Guardrail templates for Claude Code and Kiro
 - `common/`: language-independent rules, skills, hooks, security checks, the quality attribute catalogue and thresholds
 - `java-gradle/`: everything specific to Java; `java-gradle/example/` is the sample project used by CI (never installed)
+- `aidlc/`: optional [AI-DLC](https://github.com/awslabs/aidlc-workflows) plugin and installer (`aidlc/README.md`)
 - `../STEERING.md`: copied at install time, not duplicated here
 
 ## Install
@@ -26,6 +27,9 @@ Scenarios that describe behaviour are also written as Gherkin, tagged with their
 
 ## Architecture documentation and diagrams as code
 Every project keeps one arc42 document, `docs/architecture/arc42.md`, installed as a template with the 12 sections. Diagrams are designed before the code (skill `architecture-as-code`) and stored as PlantUML (`.puml`) or Mermaid (`.mmd`) sources in `docs/architecture/diagrams/`. `scripts/architecture/arc42.py generate` fills the marked parts of the document: quality goals and requirements from `quality/attributes.yaml` (with the resolved thresholds and checks), the decision index from `docs/adr/`, and each diagram's source, which GitHub and most Markdown viewers render. The rules are high level on purpose: the document must exist and stay true, but an ordinary commit does not have to touch it. Check `FF-MNT-ARCH-DOCS` (scenario QA-M5, in `verify.sh`) fails only when the document or a section heading is missing, a diagram source is invalid or not in the document, a diagram-tool file (draw.io, Visio, Excalidraw, ...) is committed, an image in `docs/` has no `.puml`/`.mmd` next to it (screenshots go into a `screenshots/` folder), or a top-level building block of the code (for Java a direct sub-package of `group`) is in no diagram. Adding one is an architecture change, so its diagram comes first. Empty sections, `TODO(arc42)` lines and out-of-date generated parts are reported, not failed; `verify.sh` runs `generate` before the check, so the generated parts follow the catalogue, ADRs and diagrams without anyone editing the document. Code owners review `docs/architecture/` and `docs/adr/`.
+
+## AI-DLC (optional)
+The `agent-steering` plugin in `aidlc/` runs AI-DLC's workflow inside these rules. Its gates check with `verify.sh`, the arc42 check and the catalogue rules. Its proposals become `@proposed` features and quality scenarios. A person's approval at an AI-DLC stage gate also approves those proposals, so the architect is not asked twice. The agent proposes how much of AI-DLC a request needs (`express`, `bugfix`, `feature`, ...) and the person confirms. Install and details: `aidlc/README.md`. Check `FF-SEC-AIDLC` is skipped in projects without AI-DLC.
 
 ## Only the developer changes developer-only files
 Developer-only files are the guard's `block` paths: hooks and `scripts/`, CI, agent configuration, the build quality wiring and the root scanner configuration. Three layers keep agents from changing them, including through a script the agent writes and runs:
