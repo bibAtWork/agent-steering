@@ -8,7 +8,7 @@
 - Language rules and locations are in `docs/language.md`. Formatter and linter decide style.
 - Quality attributes, their priority, scenarios and checks: `quality/attributes.yaml`. A lower priority number wins a trade-off and overrides the cohesion/coupling tiebreaker in STEERING.md.
 - Behaviour changes are test-first (skill `bdd-tdd`). Approved feature files are the specification: never change them; propose new ones tagged `@proposed`.
-- Changes to modules, layers, dependencies or interfaces: skill `architecture-as-code`.
+- Design before code: the architecture is documented in `docs/architecture/arc42.md` (arc42) with diagrams as code (PlantUML or Mermaid) in `docs/architecture/diagrams/`. Changes to modules, layers, dependencies, interfaces or runtime flows: skill `architecture-as-code`.
 - Adding or changing a quality check or threshold: skill `fitness-functions`. Harness-wide thresholds are decided; project-specific ones only the project's architect decides.
 - Design principles are in `docs/STEERING.md`. Read the relevant section when designing or refactoring.
 
@@ -23,7 +23,7 @@
 - Approve your own scenario: removing or changing the `@proposed` tag is the architect's approval.
 
 ## Done means
-`./scripts/verify.sh` passes (it prints a summary per quality attribute) and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
+`./scripts/verify.sh` passes (it prints a summary per quality attribute), `docs/architecture/arc42.md` describes the change, and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
 
 ## Conflicts
 If two sources disagree (style guide, STEERING.md, existing code, a request), ask. Do not pick one yourself.
