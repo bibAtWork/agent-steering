@@ -1,0 +1,11 @@
+# Python checks, written to build/verify/results by scripts/lang/verify.py. Format: <id> <verify|ci> [uses=<threshold keys>] <description>
+FF-MNT-FORMAT       verify  ruff format, check mode
+FF-MNT-STYLE        verify  ruff check with config/ruff.toml, 0 findings
+FF-MNT-ARCHITECTURE verify  architecture tests in tests/architecture (import-linter contracts, building-block diagram, pydantic domain models)
+FF-MNT-COVERAGE     verify  uses=coverage.line.minimum coverage.py line coverage of all code in src
+FF-FUN-TESTS        verify  pytest tests other than architecture and acceptance tests
+FF-FUN-ACCEPTANCE   verify  pytest-bdd scenarios in tests/features
+FF-MNT-MUTATION     verify  uses=mutation.score.minimum cosmic-ray mutation testing of the tests
+FF-REL-NULLNESS     verify  mypy strict with the pydantic plugin on src and tests
+FF-SEC-SAST         verify  uses=sast.min.confidence bandit on production code
+FF-SEC-CODEQL       ci      uses=codeql.min.security.severity CodeQL code scanning; the codeql job in .github/workflows/verify.yml fails on alerts at or above the severity

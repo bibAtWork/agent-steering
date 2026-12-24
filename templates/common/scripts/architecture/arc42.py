@@ -41,7 +41,7 @@ SOURCES = {".puml": "plantuml", ".plantuml": "plantuml", ".pu": "plantuml", ".mm
 IMAGES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"}
 TOOL_FILES = (".drawio", ".dio", ".drawio.png", ".drawio.svg", ".vsdx", ".vsd", ".excalidraw", ".graffle",
               ".gliffy")
-SKIP_DIRS = {".git", "build", "target", "node_modules", ".gradle", ".idea"}
+SKIP_DIRS = {".git", "build", "target", "node_modules", ".gradle", ".idea", ".venv"}
 MERMAID_TYPES = {"flowchart", "graph", "sequenceDiagram", "classDiagram", "classDiagram-v2", "stateDiagram",
                  "stateDiagram-v2", "erDiagram", "journey", "gantt", "pie", "quadrantChart", "requirementDiagram",
                  "gitGraph", "C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment", "mindmap",

@@ -9,7 +9,7 @@ The `agent-steering` plugin in this folder joins the two, through AI-DLC's own e
 |---|---|
 | Plan question (start) | The agent proposes the smallest plan that fits (`express`, `bugfix`, `feature`, ...) by the criteria in `memory/rules.md`; the person confirms with one click |
 | Requirements Analysis, User Stories | New behaviour becomes Gherkin features tagged `@proposed`; NFRs become quality scenarios in the stage's `quality-proposal.yaml` |
-| Domain Design | Diagrams as Mermaid or PlantUML in `docs/architecture/diagrams/`, decisions as ADRs in `docs/adr/`, arc42 updated; gate sensor `steering-architecture`. The Java building-block diagram is an ArchUnit rule, so the architect approves its change |
+| Domain Design | Diagrams as Mermaid or PlantUML in `docs/architecture/diagrams/`, decisions as ADRs in `docs/adr/`, arc42 updated; gate sensor `steering-architecture`. The building-block diagram is an architecture rule (Java and Python), so the architect approves its change |
 | NFR Requirements | Scenarios and thresholds in `quality-proposal.yaml`; gate sensor `steering-quality-proposal` applies the catalogue rules |
 | Code Generation | Skill `bdd-tdd`; the team's testing posture is test-first |
 | Build and Test | Gate sensor `steering-verify`: the gate opens only when `./scripts/verify.sh` passes |

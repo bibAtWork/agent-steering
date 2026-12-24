@@ -1,0 +1,14 @@
+{
+  "filesystem": {
+    "allowWrite": [
+      "~/.cache/uv",
+      "~/.local/share/uv"
+    ]
+  },
+  "network": {
+    "allowedDomains": [
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  }
+}

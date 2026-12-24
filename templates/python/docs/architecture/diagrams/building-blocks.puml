@@ -1,0 +1,7 @@
+@startuml
+' TODO(arc42): one component per top-level package of the root package, with an arrow for each
+' dependency the code may have. Replace example with your root package.
+' tests/architecture/test_architecture.py enforces this diagram: a dependency without an arrow fails the
+' build. It is an architecture rule: the architect approves changes.
+[System] <<example..>>
+@enduml

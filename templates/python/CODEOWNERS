@@ -1,0 +1,7 @@
+/config/
+/pyproject.toml
+/tests/architecture/
+/tests/bdd/
+/tests/features/
+**/conftest.py
+**/.bandit
