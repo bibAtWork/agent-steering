@@ -31,7 +31,7 @@ KIRO_PERMISSIONS = os.path.join(ROOT, ".kiro", "settings", "guardrails-permissio
 # Written only by hooks (outside the sandbox): the Stop hook's session bases.
 EXTRA_DENY = ["./.git/agent-sessions"]
 STRICT = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False}
-SKIP_DIRS = {".git", "build", "target", "node_modules", ".gradle"}
+SKIP_DIRS = {".git", "build", "target", "node_modules", ".gradle", ".venv"}
 
 
 def find_named(name):

@@ -24,7 +24,7 @@ if ! command -v trivy >/dev/null; then
   record FF-SEC-SECRETS "fail trivy not installed"; record FF-SEC-DEPENDENCIES "fail trivy not installed"
   exit 1
 fi
-skip=build,target,node_modules,.gradle
+skip=build,target,node_modules,.gradle,.venv
 # Only architect-owned files configure Trivy: never trivy.yaml, .trivyignore or trivy-secret.yaml from the
 # project root. Accepted findings go into quality/trivyignore.yaml with a reason (architect-approvable).
 config=(--config "" --ignorefile quality/trivyignore.yaml --secret-config quality/trivy-secret.yaml)
