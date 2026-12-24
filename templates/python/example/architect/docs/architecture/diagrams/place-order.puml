@@ -1,0 +1,17 @@
+@startuml
+title Place an order while the payment provider is slow (QA-R2)
+actor Customer
+participant PlaceOrder
+participant Order
+participant PaymentProvider
+Customer -> PlaceOrder : submit(orderId)
+PlaceOrder -> Order : new Order(orderId)
+PlaceOrder -> Order : awaitPayment()
+PlaceOrder ->> PaymentProvider : charge(orderId) (asynchronous)
+alt confirmed within the payment timeout
+  PlaceOrder -> Order : confirmPayment()
+else timeout or failure
+  note over PlaceOrder : the order stays "payment pending"
+end
+PlaceOrder --> Customer : order
+@enduml

@@ -1,0 +1,7 @@
+@startuml
+' Dependencies point inwards: application uses domain, domain uses nothing.
+' tests/architecture enforces it: an arrow that is not drawn here fails the build.
+[application] <<example.application..>>
+[domain] <<example.domain..>>
+[application] --> [domain]
+@enduml

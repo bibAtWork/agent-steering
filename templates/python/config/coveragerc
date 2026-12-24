@@ -1,0 +1,7 @@
+# Human-only. Coverage applies to all code in src, imported or not.
+[run]
+source = src
+data_file = build/coverage/data
+
+[report]
+include_namespace_packages = true

@@ -1,0 +1,16 @@
+# Python guardrail paths, relative to the project root. Format: <level> <path>; "/" at the end = folder,
+# "**/" at the start = that file name in any folder.
+#   block: humans only (tool configuration and versions, the scenario runner).
+#   ask:   an architect may approve in a Claude Code session after an ADR (Kiro blocks these).
+# The language-independent paths are in scripts/agent-hooks/guard.py.
+block config/
+block tests/bdd/test_features.py
+# bandit reads a .bandit file from the folders it scans: it could skip tests.
+block **/.bandit
+ask   tests/architecture/
+ask   docs/architecture/diagrams/building-blocks.puml
+# conftest.py can deselect or skip tests.
+ask   **/conftest.py
+# feature: approved Gherkin features (architect/product owner). Agents may only add new files tagged @proposed
+# at feature level and edit those; anything else is treated as "ask".
+feature tests/features/

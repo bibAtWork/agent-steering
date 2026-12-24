@@ -1,0 +1,2 @@
+# Human-only. Reviewed exclusions only: list bandit test ids under "skips", each with a comment saying why.
+skips: []

@@ -1,0 +1,17 @@
+# Human-only. Passed with --config, so ruff settings elsewhere in the project are not read.
+line-length = 110
+target-version = "py312"
+src = ["src", "."]
+cache-dir = "../build/ruff"
+
+[lint]
+# pycodestyle, pyflakes, isort, naming, pyupgrade, bugbear, comprehensions, simplify, pylint, ruff, docstrings
+select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "SIM", "PL", "RUF", "D"]
+# Docstrings are required on the public API of production code only.
+ignore = ["D100", "D104", "D105", "D107"]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.per-file-ignores]
+"tests/**" = ["D", "PLR2004"]
