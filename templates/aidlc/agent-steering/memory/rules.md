@@ -16,6 +16,18 @@ next" at the requirements gate); say so when you propose a small one.
 `express` runs no gate sensors: before its Build and Test gate, run `./scripts/verify.sh` yourself. The harness
 rules below hold in every plan; the Stop hook and CI run `./scripts/verify.sh` whatever the plan.
 
+## Only the increment goes through AI-DLC
+
+- Feedback, a new requirement or the next build step after a delivery is its own piece of work. When AI-DLC asks,
+  start separate work; never add it to the earlier piece of work as another step or phase.
+- Its requirements, units, design and code plan cover the increment only. What was built before is input (code,
+  approved features, `docs/adr/`, `docs/architecture/`), not work to run again: list no earlier unit, and confirm or
+  approve nothing a second time.
+- If AI-DLC asks to confirm or approve something already delivered, stop. Tell the person how many rounds that
+  means and ask them; do not choose for them.
+- Before the first stage, say how many confirmations and approvals the plan asks for before the first code.
+- Closing or archiving a delivered piece of work is the person's decision: suggest it.
+
 ## The harness decides
 
 - `AGENTS.md` and `docs/STEERING.md` hold the rules; where an AI-DLC stage says otherwise, the harness wins.
