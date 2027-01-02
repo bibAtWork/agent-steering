@@ -85,13 +85,14 @@ def quality_requirements():
     parts = []
     for attribute in by_priority():
         parts += [f"### {attribute.get('priority')}. {attribute.get('name')}", "",
-                  "| ID | Scenario | Stimulus | Response | Response measure | Verified by |",
-                  "|---|---|---|---|---|---|"]
+                  "| ID | Scenario | ISO/IEC 25010:2023 | Stimulus | Response | Response measure | Verified by |",
+                  "|---|---|---|---|---|---|---|"]
         for scenario in attribute.get("scenarios") or []:
             checks = list(scenario.get("fitness_functions") or [])
             if scenario.get("gherkin"):
                 checks.append(f"Gherkin @{scenario.get('id')}")
-            parts.append(f"| {cell(scenario.get('id'))} | {cell(scenario.get('title', ''))} | "
+            characteristics = cell(", ".join(scenario.get("characteristics") or []))
+            parts.append(f"| {cell(scenario.get('id'))} | {cell(scenario.get('title', ''))} | {characteristics} | "
                          f"{cell(scenario.get('source', ''))} {cell(scenario.get('stimulus', ''))} | "
                          f"{cell(scenario.get('response', ''))} | {cell(resolve(scenario.get('response_measure')))} | "
                          f"{', '.join(checks)} |")

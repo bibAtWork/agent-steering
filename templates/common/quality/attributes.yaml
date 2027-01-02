@@ -4,6 +4,8 @@
 # names the fitness functions that verify it, every fitness function exists (scripts/checks.txt,
 # scripts/lang/checks.txt), and every registered check serves an attribute. It prints a per-attribute summary.
 #
+# Every scenario names the ISO/IEC 25010:2023 characteristics it addresses (`characteristics`), one or more,
+# each as 'Characteristic' or 'Characteristic / Sub-characteristic'.
 # Scenario = SEI quality attribute scenario: source, stimulus, artifact, environment, response,
 # response_measure. {key} in a response measure is read from quality/thresholds.properties.
 # gherkin: true = the scenario is also written as Gherkin, tagged with its id (e.g. @QA-R1), in the features
@@ -17,6 +19,7 @@ attributes:
     scenarios:
       - id: QA-S1
         title: No secrets in the repository
+        characteristics: [Security / Confidentiality]
         source: developer or agent
         stimulus: adds a credential to a file
         artifact: repository
@@ -26,6 +29,7 @@ attributes:
         fitness_functions: [FF-SEC-SECRETS]
       - id: QA-S2
         title: No known vulnerable dependencies or misconfigurations
+        characteristics: [Security / Resistance]
         source: dependency or configuration change
         stimulus: introduces a known vulnerability or misconfiguration
         artifact: dependencies (lock files) and infrastructure files
@@ -35,6 +39,7 @@ attributes:
         fitness_functions: [FF-SEC-DEPENDENCIES]
       - id: QA-S3
         title: Own code has no known vulnerable patterns
+        characteristics: [Security / Resistance, Security / Integrity]
         source: developer or agent
         stimulus: writes code with an injection, crypto or deserialisation weakness
         artifact: production code
@@ -44,6 +49,7 @@ attributes:
         fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
       - id: QA-S4
         title: Only the developer changes the harness
+        characteristics: [Security / Integrity, Security / Accountability]
         source: an agent, or code it wrote that runs later (build script, test, hook-run verify)
         stimulus: changes a developer-only file (hooks, scripts, CI, agent configuration, quality wiring)
         artifact: the guardrail files of the harness
@@ -53,6 +59,7 @@ attributes:
         fitness_functions: [FF-SEC-GUARDRAILS, FF-SEC-GUARDRAILS-CI]
       - id: QA-S5
         title: AI-DLC approvals are a person's and AI-DLC follows the harness
+        characteristics: [Security / Accountability, Security / Authenticity]
         source: an agent working in an AI-DLC workflow (templates/aidlc)
         stimulus: promotes a proposed feature or quality scenario, or runs AI-DLC with rules that contradict the harness
         artifact: approved features, quality/, AI-DLC memory and plugin selection
@@ -65,6 +72,7 @@ attributes:
       # put the number in thresholds.properties, for example:
       #  - id: QA-S9
       #    title: Repeated failed logins lock the account
+      #    characteristics: [Security / Resistance]
       #    source: an attacker
       #    stimulus: tries wrong passwords for one account
       #    artifact: login
@@ -81,6 +89,7 @@ attributes:
     scenarios:
       - id: QA-R1
         title: No null dereference in production code
+        characteristics: [Reliability / Faultlessness]
         source: developer or agent
         stimulus: uses a value that may be null without a check
         artifact: production code
@@ -92,6 +101,7 @@ attributes:
       # fault-injecting fake at the seam (docs/STEERING.md section 9), for example:
       #  - id: QA-R2
       #    title: Payment provider times out
+      #    characteristics: [Reliability / Fault tolerance]
       #    source: payment provider
       #    stimulus: does not respond
       #    artifact: order placement
@@ -107,6 +117,7 @@ attributes:
     scenarios:
       - id: QA-M1
         title: Code follows one style
+        characteristics: [Maintainability / Analysability]
         source: developer or agent
         stimulus: changes code
         artifact: source code
@@ -116,6 +127,7 @@ attributes:
         fitness_functions: [FF-MNT-FORMAT, FF-MNT-STYLE]
       - id: QA-M2
         title: Modules stay decoupled
+        characteristics: [Maintainability / Modularity]
         source: developer or agent
         stimulus: adds a dependency between packages or layers
         artifact: module structure
@@ -125,6 +137,7 @@ attributes:
         fitness_functions: [FF-MNT-ARCHITECTURE]
       - id: QA-M3
         title: All code is covered by tests
+        characteristics: [Maintainability / Testability]
         source: developer or agent
         stimulus: adds or changes code
         artifact: all code, not only new or changed code
@@ -134,6 +147,7 @@ attributes:
         fitness_functions: [FF-MNT-COVERAGE]
       - id: QA-M4
         title: Tests detect changed behaviour
+        characteristics: [Maintainability / Testability]
         source: developer or agent
         stimulus: writes tests that execute code without checking it
         artifact: unit tests
@@ -143,6 +157,7 @@ attributes:
         fitness_functions: [FF-MNT-MUTATION]
       - id: QA-M5
         title: The architecture is documented before it is built
+        characteristics: [Maintainability / Analysability]
         source: developer or agent
         stimulus: adds a top-level building block, a diagram or an architecture decision
         artifact: docs/architecture/arc42.md and its diagrams
@@ -153,6 +168,7 @@ attributes:
       # Design-time scenario about the product (modifiability), verified by an architecture rule:
       #  - id: QA-M9
       #    title: A new payment provider is an adapter
+      #    characteristics: [Maintainability / Modifiability, Flexibility / Replaceability]
       #    source: product owner
       #    stimulus: asks for another payment provider
       #    artifact: order placement
@@ -169,6 +185,7 @@ attributes:
     scenarios:
       - id: QA-F1
         title: Specified behaviour works
+        characteristics: [Functional suitability / Functional correctness]
         source: developer or agent
         stimulus: changes behaviour
         artifact: application code
@@ -178,6 +195,7 @@ attributes:
         fitness_functions: [FF-FUN-TESTS]
       - id: QA-F2
         title: Approved acceptance scenarios pass
+        characteristics: [Functional suitability / Functional correctness]
         source: developer or agent
         stimulus: changes behaviour
         artifact: features approved by the architect or product owner

@@ -30,6 +30,7 @@ PROPOSED = (f"# AI-DLC: {INTENT} requirements-analysis\n"
             "    Then the order is \"payment pending\"\n")
 PROMOTED = PROPOSED.replace("@proposed @reliability", "@reliability")
 SCENARIO = {"id": "QA-R9", "title": "Orders stay pending while the provider is down",
+            "characteristics": ["Reliability / Fault tolerance"],
             "source": "payment provider", "stimulus": "does not respond", "artifact": "order service",
             "environment": "normal operation", "response": "the order is payment pending",
             "response_measure": "within {payment.pending.max.seconds} s", "fitness_functions": ["FF-FUN-ACCEPTANCE"],

@@ -32,9 +32,19 @@ RESULTS = "build/verify/results"
 GHERKIN_RESULTS = "build/verify/gherkin.json"
 # The check that runs Gherkin scenarios; every language template provides it.
 ACCEPTANCE_CHECK = "FF-FUN-ACCEPTANCE"
-ISO_25010 = {  # ISO/IEC 25010:2023 product quality characteristics (2011 names accepted)
-    "Functional suitability", "Performance efficiency", "Compatibility", "Interaction capability",
-    "Reliability", "Security", "Maintainability", "Flexibility", "Safety", "Usability", "Portability",
+# ISO/IEC 25010:2023 product quality model: characteristic -> sub-characteristics.
+ISO_25010 = {
+    "Functional suitability": ("Functional completeness", "Functional correctness", "Functional appropriateness"),
+    "Performance efficiency": ("Time behaviour", "Resource utilization", "Capacity"),
+    "Compatibility": ("Co-existence", "Interoperability"),
+    "Interaction capability": ("Appropriateness recognizability", "Learnability", "Operability",
+                               "User error protection", "User engagement", "Inclusivity", "User assistance",
+                               "Self-descriptiveness"),
+    "Reliability": ("Faultlessness", "Availability", "Fault tolerance", "Recoverability"),
+    "Security": ("Confidentiality", "Integrity", "Non-repudiation", "Accountability", "Authenticity", "Resistance"),
+    "Maintainability": ("Modularity", "Reusability", "Analysability", "Modifiability", "Testability"),
+    "Flexibility": ("Adaptability", "Scalability", "Installability", "Replaceability"),
+    "Safety": ("Operational constraint", "Risk identification", "Fail safe", "Hazard warning", "Safe integration"),
 }
 SCENARIO_PARTS = ("source", "stimulus", "artifact", "environment", "response", "response_measure")
 SCENARIO_ID = re.compile(r"^QA-[A-Z][A-Z0-9]*$")
@@ -256,7 +266,7 @@ def validate(catalogue, registry, thresholds, features):
         name = attribute.get("name")
         if name not in ISO_25010:
             errors.append(f"{attribute_id}: '{name}' is not an ISO/IEC 25010 characteristic "
-                          f"({', '.join(sorted(ISO_25010))})")
+                          f"({', '.join(ISO_25010)})")
         priority = attribute.get("priority")
         if not isinstance(priority, int) or priority < 1:
             errors.append(f"{attribute_id}: priority must be a positive integer")
@@ -275,6 +285,25 @@ def validate(catalogue, registry, thresholds, features):
     return errors
 
 
+def validate_characteristics(scenario_id, named):
+    """A quality goal addresses one or more ISO/IEC 25010:2023 characteristics, each written as
+    'Characteristic' or 'Characteristic / Sub-characteristic'."""
+    if not isinstance(named, list) or not named:
+        return [f"{scenario_id}: 'characteristics' must list at least one ISO/IEC 25010:2023 characteristic, "
+                "for example [Reliability / Fault tolerance]"]
+    return [error for entry in named for error in characteristic_errors(scenario_id, entry)]
+
+
+def characteristic_errors(scenario_id, entry):
+    name, separator, part = (piece.strip() for piece in str(entry).partition("/"))
+    if name not in ISO_25010:
+        return [f"{scenario_id}: '{name}' is not an ISO/IEC 25010:2023 characteristic ({', '.join(ISO_25010)})"]
+    if separator and part not in ISO_25010[name]:
+        return [f"{scenario_id}: '{part}' is not a sub-characteristic of {name} in ISO/IEC 25010:2023 "
+                f"({', '.join(ISO_25010[name])})"]
+    return []
+
+
 def validate_scenario(scenario, registry, thresholds, seen, referenced):
     errors = []
     scenario_id = scenario.get("id", "?")
@@ -286,6 +315,7 @@ def validate_scenario(scenario, registry, thresholds, seen, referenced):
     for part in SCENARIO_PARTS:
         if not str(scenario.get(part) or "").strip():
             errors.append(f"{scenario_id}: missing scenario part '{part}'")
+    errors += validate_characteristics(scenario_id, scenario.get("characteristics"))
     measure = str(scenario.get("response_measure") or "")
     placeholders = PLACEHOLDER.findall(measure)
     for key in placeholders:

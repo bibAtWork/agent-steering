@@ -200,10 +200,29 @@ class CatalogueTest(InstalledRepo):
     def add_reliability_scenario(self):
         self.attribute("REL")["scenarios"].append({
             "id": "QA-R2", "title": "Payment provider times out", "source": "payment provider",
+            "characteristics": ["Reliability / Fault tolerance"],
             "stimulus": "does not respond", "artifact": "order placement", "environment": "normal operation",
             "response": "the order is accepted as payment pending",
             "response_measure": "within {payment.pending.max.seconds} s",
             "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"]})
+
+    # ------------------------------------------------------------ ISO/IEC 25010:2023 characteristics
+
+    def test_scenario_without_a_characteristic_fails(self):
+        for value in (None, [], "Security"):
+            self.catalogue = yaml.safe_load(self.saved)
+            self.scenario("QA-S1")["characteristics"] = value
+            self.save()
+            self.assertFails(self.cli("check"), "QA-S1", "at least one ISO/IEC 25010:2023 characteristic")
+
+    def test_unknown_characteristic_fails(self):
+        for value, fragment in ((["Speed"], "'Speed' is not an ISO/IEC 25010:2023 characteristic"),
+                                (["Usability"], "'Usability' is not"),
+                                (["Security / Speed"], "'Speed' is not a sub-characteristic of Security"),
+                                (["Security", "Reliability / Confidentiality"], "not a sub-characteristic")):
+            self.scenario("QA-S1")["characteristics"] = value
+            self.save()
+            self.assertFails(self.cli("check"), "QA-S1", fragment)
 
     # ------------------------------------------------------------ proposed
 
