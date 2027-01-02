@@ -3,3 +3,4 @@ sast.min.confidence            oneof  LOW,MEDIUM
 opengrep.min.severity          oneof  INFO,WARNING
 mutation.run                   oneof  off,on
 install.build.scripts          oneof  forbidden,allowed
+mutation.timeout.seconds       min    60

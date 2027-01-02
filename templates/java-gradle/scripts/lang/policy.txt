@@ -2,3 +2,4 @@
 sast.min.confidence            oneof  LOW,MEDIUM
 opengrep.min.severity          oneof  INFO,WARNING
 mutation.run                   oneof  off,on
+mutation.timeout.seconds       min    4
