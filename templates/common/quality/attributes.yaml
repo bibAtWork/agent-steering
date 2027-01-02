@@ -37,10 +37,11 @@ attributes:
         stimulus: ships a script that runs while it is installed
         artifact: developer machines, CI runners and images
         environment: any installation of dependencies
-        response: only ready-built packages are installed; one that needs building is rejected
+        response: >-
+          only ready-built packages are installed, and only code a person approved runs during a build
         response_measure: >-
           0 dependencies built or run at install time (mutation testing, when on, builds one package its tool
-          needs)
+          needs) and 0 build plugins or processors that are not approved
         fitness_functions: [FF-SEC-INSTALL]
         tradeoffs:
           - favours: Security / Integrity

@@ -1,0 +1,12 @@
+# Code that runs while the project is built, approved by a person (FF-SEC-INSTALL). Resolving a library runs none of
+# its code; build plugins and annotation processors do. Human-only. Gradle's own plugins need no entry; plugins
+# applied in settings.gradle are not checked.
+#   plugin <class>             a plugin, by the class that qualityGateSelfCheck names
+#   processor <group>:<name>   an annotation processor, also Error Prone and its checks
+#   buildscript <group>:<name> a library on the build script's own class path
+plugin info.solidsoft.gradle.pitest.PitestPlugin
+plugin net.ltgt.gradle.errorprone.ErrorPronePlugin
+plugin com.github.spotbugs.snom.SpotBugsPlugin
+plugin com.github.spotbugs.snom.SpotBugsBasePlugin
+processor com.google.errorprone:error_prone_core
+processor com.uber.nullaway:nullaway

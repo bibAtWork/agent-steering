@@ -190,6 +190,14 @@ def main():
             result += " (changed classes only; CI mutates every class)"
         record(check, result)
 
+    unapproved = sorted(set(re.findall(r"build code not approved: (.+?) \(config", log)))
+    if unapproved:
+        record("FF-SEC-INSTALL", f"fail not approved in config/build-code.txt: {'; '.join(unapproved[:5])}")
+    elif outcomes.get("qualityGateSelfCheck") != "":
+        record("FF-SEC-INSTALL", "fail the gate self-check, which checks the build code, did not pass")
+    else:
+        record("FF-SEC-INSTALL", "pass every plugin and annotation processor is approved")
+
     test_outcome = outcomes.get("test")
     if test_outcome is None or test_outcome in ("SKIPPED", "NO-SOURCE"):
         for check in ("FF-MNT-ARCHITECTURE", "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE"):

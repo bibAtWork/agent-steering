@@ -37,3 +37,5 @@ jacocoTestCoverageVerification { classDirectories.from(sourceSets.test.output) }
 sourceSets { extra }
 group = 'org.other'
 spotbugsMain { classes = files() }
+dependencies { annotationProcessor 'org.projectlombok:lombok:1.18.30' }
+class Unlisted implements Plugin<Project> { void apply(Project target) {} }; apply plugin: Unlisted

@@ -149,6 +149,32 @@ test {
     outputs.dir(layout.buildDirectory.dir('cucumber'))
 }
 
+// Security: code that runs during the build, and who approved it (config/build-code.txt).
+def approvedBuildCode = rootProject.file('config/build-code.txt').readLines()*.trim()
+        .findAll { it && !it.startsWith('#') } as Set
+def gradleHome = gradle.gradleHomeDir.canonicalPath + File.separator
+def buildCodeProblems = {
+    def used = [] as Set
+    project.plugins.each { plugin ->
+        def type = plugin.class
+        def source = type.protectionDomain.codeSource?.location
+        if (source == null || !new File(source.toURI()).canonicalPath.startsWith(gradleHome)) {
+            used << "plugin ${type.name - '_Decorated'}".toString()
+        }
+    }
+    def code = [processor  : [configurations.annotationProcessor, configurations.testAnnotationProcessor],
+                buildscript: [project.buildscript.configurations.classpath]]
+    code.each { kind, sources ->
+        sources.each { configuration ->
+            configuration.allDependencies.each { dependency ->
+                def name = dependency instanceof ModuleDependency ? "${dependency.group}:${dependency.name}" : 'a file'
+                used << "$kind $name".toString()
+            }
+        }
+    }
+    (used - approvedBuildCode).sort().collect { "build code not approved: $it (config/build-code.txt)".toString() }
+}
+
 // ---------------------------------------------------------------- gate integrity
 // scripts/lang/verify.sh runs this task; it does not exist if build.gradle stops applying this file.
 def gateTasks = ['compileJava', 'formatCheck', 'checkstyleMain', 'checkstyleTest', 'test',
@@ -293,6 +319,7 @@ def gateProblems = {
             pit.mutators.getOrElse([] as Set) || pit.features.getOrElse([])) {
         problems << 'pitest excludes code or tests, or changes the default mutators or features'
     }
+    problems.addAll(buildCodeProblems())
     problems
 }
 def failIfWeakened = { List problems ->
