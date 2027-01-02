@@ -1,3 +1,4 @@
 # Harness-wide threshold policy for Python (format: scripts/quality/policy.txt). Human-only.
 sast.min.confidence            oneof  LOW,MEDIUM
 opengrep.min.severity          oneof  INFO,WARNING
+mutation.run                   oneof  off,on

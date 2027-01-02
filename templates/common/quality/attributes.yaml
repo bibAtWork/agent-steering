@@ -164,6 +164,10 @@ attributes:
         response: weak tests are rejected
         response_measure: mutation score >= {mutation.score.minimum} %
         fitness_functions: [FF-MNT-MUTATION]
+        tradeoffs:
+          - favours: Performance efficiency / Time behaviour
+            over: Maintainability / Testability
+            because: mutation testing runs only with mutation.run=on; until then coverage alone gates the tests
       - id: QA-M5
         title: The architecture is documented before it is built
         characteristics: [Maintainability / Analysability]

@@ -179,6 +179,9 @@ def main():
     outcomes = task_outcomes(log)
     scope = os.environ.get("PITEST_SCOPE", "all")
     for check, tasks in TASK_CHECKS.items():
+        if check == "FF-MNT-MUTATION" and scope == "off":
+            record(check, "skipped mutation testing is off (mutation.run in quality/thresholds.properties)")
+            continue
         if check == "FF-MNT-MUTATION" and scope == "none":
             record(check, "pass no production class changed since the session base (CI mutates every class)")
             continue

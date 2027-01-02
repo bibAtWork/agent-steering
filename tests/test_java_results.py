@@ -120,6 +120,15 @@ class JavaResultsTest(unittest.TestCase):
         self.assertTrue(results["FF-SEC-SAST"].startswith("fail spotbugsMain failed"))
         self.assertTrue(results["FF-REL-NULLNESS"].startswith("fail compileJava failed"))
 
+    def test_mutation_switched_off_is_reported_as_skipped(self):
+        import os
+        os.environ["PITEST_SCOPE"] = "off"
+        try:
+            results = self.run_results(LOG_OK.replace("> Task :pitest\n", ""))
+        finally:
+            del os.environ["PITEST_SCOPE"]
+        self.assertTrue(results["FF-MNT-MUTATION"].startswith("skipped mutation testing is off"))
+
     def test_local_mutation_scope_is_reported(self):  # N6
         import os
         os.environ["PITEST_SCOPE"] = "none"

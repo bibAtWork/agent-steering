@@ -245,11 +245,13 @@ def main():
     record("FF-MNT-COVERAGE", "pass" if covered == 0 else f"fail line coverage below {minimum:g} %")
 
     modules = changed_modules(package)
-    if modules == []:
+    if limits.get("mutation.run") != "on":
+        record("FF-MNT-MUTATION", "skipped mutation testing is off (mutation.run in quality/thresholds.properties)")
+    elif modules == []:
         record("FF-MNT-MUTATION", "pass no production file changed since the session base (CI mutates all)")
     else:
         mutation = run(["python", "scripts/lang/mutation.py", limits["mutation.score.minimum"],
-                        *(modules or [f"src/{package}"])], env)
+                        limits["mutation.timeout.seconds"], *(modules or [f"src/{package}"])], env)
         scope = "" if modules is None else " (changed files only; CI mutates every file)"
         record("FF-MNT-MUTATION",
                ("pass" if mutation == 0 else "fail see the mutation output above") + scope)
