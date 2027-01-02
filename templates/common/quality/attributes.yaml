@@ -44,10 +44,14 @@ attributes:
         source: developer or agent
         stimulus: writes code with an injection, crypto or deserialisation weakness
         artifact: production code
-        environment: any change; CodeQL on pull requests and the default branch
+        environment: any change; Opengrep on pull requests and the default branch
         response: the change is rejected
-        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 CodeQL alerts with security severity >= {codeql.min.security.severity}
-        fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
+        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 Opengrep security findings of severity {opengrep.min.severity} or higher at that confidence
+        fitness_functions: [FF-SEC-SAST, FF-SEC-OPENGREP]
+        tradeoffs:
+          - favours: Maintainability / Testability
+            over: Security / Resistance
+            because: Opengrep runs on every machine and in private repositories without a paid service; its free rules find less than CodeQL's
       - id: QA-S4
         title: Only the developer changes the harness
         characteristics: [Security / Integrity, Security / Accountability]

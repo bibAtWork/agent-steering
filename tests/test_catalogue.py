@@ -83,15 +83,15 @@ class CatalogueTest(InstalledRepo):
 
     def test_starter_registers_the_phase_3_checks(self):  # G4-G6: every new check serves a QA
         used = {check for a in self.catalogue["attributes"] for s in a["scenarios"] for check in s["fitness_functions"]}
-        self.assertTrue({"FF-MNT-MUTATION", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-SEC-CODEQL"} <= used)
+        self.assertTrue({"FF-MNT-MUTATION", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-SEC-OPENGREP"} <= used)
         self.assertEqual(used, set(self.checks()))
 
     def test_ci_only_check_is_shown_but_not_required_locally(self):
         self.results()
-        (self.repo / "build/verify/results/FF-SEC-CODEQL").unlink(missing_ok=True)
+        (self.repo / "build/verify/results/FF-SEC-OPENGREP").unlink(missing_ok=True)
         result = self.cli("report")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("FF-SEC-CODEQL: runs in CI only", result.stdout)
+        self.assertIn("FF-SEC-OPENGREP: runs in CI only", result.stdout)
 
     def test_scenario_with_unknown_check_fails(self):
         self.scenario("QA-S1")["fitness_functions"] = ["FF-DOES-NOT-EXIST"]
@@ -266,13 +266,13 @@ class CatalogueTest(InstalledRepo):
         text = self.thresholds_file.read_text()
         for line in ("security.trivy.severity=CRITICAL,HIGH", "coverage.line.minimum=0.70",
                      "mutation.score.minimum=70", "sast.min.confidence=MEDIUM",
-                     "codeql.min.security.severity=7.0"):
+                     "opengrep.min.severity=WARNING"):
             self.assertIn(line, text)
         self.assertNotIn("OPEN DECISION", text)
 
     def test_projects_may_tighten_harness_thresholds(self):
         for key, value in (("coverage.line.minimum", "0.90"), ("mutation.score.minimum", "85"),
-                           ("codeql.min.security.severity", "4.0"), ("sast.min.confidence", "LOW"),
+                           ("opengrep.min.severity", "INFO"), ("sast.min.confidence", "LOW"),
                            ("security.trivy.severity", "CRITICAL,HIGH,MEDIUM")):
             self.thresholds_file.write_text(self.saved_thresholds)
             self.set_threshold(key, value)
@@ -282,7 +282,7 @@ class CatalogueTest(InstalledRepo):
     def test_projects_may_not_loosen_harness_thresholds(self):
         for key, value, fragment in (("coverage.line.minimum", "0.69", "below the harness minimum 0.70"),
                                      ("mutation.score.minimum", "50", "below the harness minimum 70"),
-                                     ("codeql.min.security.severity", "9.0", "above the harness maximum 7.0"),
+                                     ("opengrep.min.severity", "ERROR", "must be one of INFO,WARNING"),
                                      ("sast.min.confidence", "HIGH", "must be one of LOW,MEDIUM"),
                                      ("security.trivy.severity", "CRITICAL", "must include CRITICAL,HIGH"),
                                      ("coverage.line.minimum", "high", "is not a number")):

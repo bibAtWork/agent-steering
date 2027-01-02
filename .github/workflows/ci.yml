@@ -43,6 +43,8 @@ jobs:
           set -o pipefail
           tests/sample/run-python.sh "$RUNNER_TEMP/sample" 2>&1 | tee "$RUNNER_TEMP/sample.log" || {
             python3 tests/annotate.py sample-python "$RUNNER_TEMP/sample.log"; exit 1; }
+      - name: Opengrep finds the planted weakness and passes the sample
+        run: python3 "$RUNNER_TEMP/sample/project/scripts/quality/opengrep_gate.py"
 
   sample-java-gradle:
     runs-on: ubuntu-latest
@@ -76,3 +78,5 @@ jobs:
           set -o pipefail
           tests/sample/run.sh "$RUNNER_TEMP/sample" 2>&1 | tee "$RUNNER_TEMP/sample.log" || {
             python3 tests/annotate.py sample-java-gradle "$RUNNER_TEMP/sample.log"; exit 1; }
+      - name: Opengrep finds the planted weakness and passes the sample
+        run: python3 "$RUNNER_TEMP/sample/scripts/quality/opengrep_gate.py"

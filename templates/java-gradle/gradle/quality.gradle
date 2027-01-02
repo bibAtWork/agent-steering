@@ -113,7 +113,7 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('compileJava') { options.errorprone.error('NullAway') }
 tasks.named('compileTestJava') { options.errorprone.disable('NullAway') }
 
-// Security: static analysis of own code. CodeQL runs in CI (.github/workflows/verify.yml).
+// Security: static analysis of own code. Opengrep runs in CI (.github/workflows/verify.yml).
 spotbugs {
     toolVersion = '4.10.5'
     effort = spotbugsEnum('Effort', 'MAX')
