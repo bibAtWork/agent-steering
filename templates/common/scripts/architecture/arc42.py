@@ -97,6 +97,11 @@ def quality_requirements():
                          f"{cell(scenario.get('response', ''))} | {cell(resolve(scenario.get('response_measure')))} | "
                          f"{', '.join(checks)} |")
         parts.append("")
+        tradeoffs = [f"- {cell(scenario.get('id'))}: favours {cell(entry['favours'])} over {cell(entry['over'])}: "
+                     f"{cell(entry['because'])}"
+                     for scenario in attribute.get("scenarios") or [] for entry in scenario.get("tradeoffs") or []]
+        if tradeoffs:
+            parts += ["Trade-offs:", "", *tradeoffs, ""]
     return "\n".join(parts).rstrip("\n") + "\n"
 
 

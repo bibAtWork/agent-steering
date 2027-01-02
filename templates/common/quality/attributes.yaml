@@ -6,6 +6,7 @@
 #
 # Every scenario names the ISO/IEC 25010:2023 characteristics it addresses (`characteristics`), one or more,
 # each as 'Characteristic' or 'Characteristic / Sub-characteristic'.
+# `tradeoffs` (optional) records where a goal costs another quality: a list of {favours, over, because}.
 # Scenario = SEI quality attribute scenario: source, stimulus, artifact, environment, response,
 # response_measure. {key} in a response measure is read from quality/thresholds.properties.
 # gherkin: true = the scenario is also written as Gherkin, tagged with its id (e.g. @QA-R1), in the features
@@ -50,6 +51,10 @@ attributes:
       - id: QA-S4
         title: Only the developer changes the harness
         characteristics: [Security / Integrity, Security / Accountability]
+        tradeoffs:
+          - favours: Security / Integrity
+            over: Maintainability / Modifiability
+            because: every change to the guardrails waits for the developer's signature, which slows changes to the harness
         source: an agent, or code it wrote that runs later (build script, test, hook-run verify)
         stimulus: changes a developer-only file (hooks, scripts, CI, agent configuration, quality wiring)
         artifact: the guardrail files of the harness

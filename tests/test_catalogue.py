@@ -224,6 +224,27 @@ class CatalogueTest(InstalledRepo):
             self.save()
             self.assertFails(self.cli("check"), "QA-S1", fragment)
 
+    # ------------------------------------------------------------ trade-offs
+
+    def test_a_complete_trade_off_passes_and_none_is_fine(self):
+        self.scenario("QA-S1")["tradeoffs"] = [{"favours": "Security", "over": "Flexibility / Adaptability",
+                                                "because": "a reason"}]
+        self.save()
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_incomplete_or_unknown_trade_offs_fail(self):
+        good = {"favours": "Security", "over": "Reliability", "because": "a reason"}
+        for value, fragment in (([], "leave it out"), ("faster", "leave it out"),
+                                ([{"favours": "Security", "over": "Reliability"}], "needs favours, over, because"),
+                                ([dict(good, because=" ")], "needs favours, over, because"),
+                                ([dict(good, extra=1)], "needs favours, over, because"),
+                                ([dict(good, over="Speed")], "'Speed' is not"),
+                                ([dict(good, over="Security")], "over another one")):
+            self.scenario("QA-S1")["tradeoffs"] = value
+            self.save()
+            self.assertFails(self.cli("check"), "QA-S1", fragment)
+
     # ------------------------------------------------------------ proposed
 
     def test_proposed_features_are_listed_and_rejected(self):

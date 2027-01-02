@@ -304,6 +304,27 @@ def characteristic_errors(scenario_id, entry):
     return []
 
 
+TRADEOFF_KEYS = ("favours", "over", "because")
+
+
+def validate_tradeoffs(scenario_id, tradeoffs):
+    """A trade-off is optional. Where a goal costs another quality, it says which one and why."""
+    if tradeoffs is None:
+        return []
+    if not isinstance(tradeoffs, list) or not tradeoffs:
+        return [f"{scenario_id}: 'tradeoffs' is a list of {{favours, over, because}}; leave it out if there is none"]
+    errors = []
+    for entry in tradeoffs:
+        if not isinstance(entry, dict) or set(entry) != set(TRADEOFF_KEYS) or not str(entry["because"]).strip():
+            errors.append(f"{scenario_id}: a trade-off needs {', '.join(TRADEOFF_KEYS)}, and nothing else")
+            continue
+        errors += characteristic_errors(scenario_id, entry["favours"]) + characteristic_errors(scenario_id,
+                                                                                               entry["over"])
+        if str(entry["favours"]).strip() == str(entry["over"]).strip():
+            errors.append(f"{scenario_id}: a trade-off favours one characteristic over another one")
+    return errors
+
+
 def validate_scenario(scenario, registry, thresholds, seen, referenced):
     errors = []
     scenario_id = scenario.get("id", "?")
@@ -316,6 +337,7 @@ def validate_scenario(scenario, registry, thresholds, seen, referenced):
         if not str(scenario.get(part) or "").strip():
             errors.append(f"{scenario_id}: missing scenario part '{part}'")
     errors += validate_characteristics(scenario_id, scenario.get("characteristics"))
+    errors += validate_tradeoffs(scenario_id, scenario.get("tradeoffs"))
     measure = str(scenario.get("response_measure") or "")
     placeholders = PLACEHOLDER.findall(measure)
     for key in placeholders:
