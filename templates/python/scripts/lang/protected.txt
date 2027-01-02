@@ -14,3 +14,5 @@ ask   **/conftest.py
 # feature: approved Gherkin features (architect/product owner). Agents may only add new files tagged @proposed
 # at feature level and edit those; anything else is treated as "ask".
 feature tests/features/
+# Opengrep reads a .semgrepignore file: it could skip files.
+block **/.semgrepignore

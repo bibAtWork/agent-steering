@@ -1,0 +1,15 @@
+import os
+
+from flask import Flask, request
+
+app = Flask(__name__)
+
+
+def run(command):
+    os.system(command)
+
+
+@app.route("/")
+def page():
+    run("ping " + request.args["host"])
+    return ""

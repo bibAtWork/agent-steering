@@ -3,7 +3,7 @@
 
 Every tool gets its configuration from a developer-only or architect-approvable file passed explicitly, so
 configuration in pyproject.toml or in other files an agent may edit is not read. Tool versions come from
-config/tools/requirements.txt, the project's own dependencies from uv.lock.
+config/tools/requirements.txt (the mutation tool from config/tools/mutation/), the project's own dependencies from uv.lock.
 """
 import configparser
 import json
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts", "quality"))
 RESULTS = os.path.join(ROOT, "build", "verify", "results")
 GHERKIN = os.path.join(ROOT, "build", "verify", "gherkin.json")
 TEST_RESULTS = os.path.join(ROOT, "build", "test-results")
-TOOL_CHECKS = ("FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-MNT-ARCHITECTURE",
+TOOL_CHECKS = ("FF-SEC-INSTALL", "FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-MNT-ARCHITECTURE",
                "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE", "FF-MNT-COVERAGE", "FF-MNT-MUTATION")
 # Folders that hold no project code. Everything else that is Python must be where the gates look.
 NOT_PROJECT_CODE = {".git", "build", ".venv", "scripts", ".claude", ".kiro", ".aidlc-plugins", "aidlc"}
@@ -75,18 +75,37 @@ def misplaced_code(files, package):
     return problems
 
 
-def run(command, env=None):
-    """Runs a gate tool inside the locked project environment plus the pinned tools; returns its exit code."""
-    wrapped = ["uv", "run", "--quiet", "--locked", "--with-requirements", "config/tools/requirements.txt", "--"]
+def run(command, env=None, mutation=False):
+    """Runs a gate tool inside the locked project environment plus the pinned tools; returns its exit code.
+
+    With mutation, the mutation tool is added. It needs a package built from source, so builds are allowed for
+    that one call; the project's own dependencies were installed without builds before.
+    """
+    wrapped = ["uv", "run", "--quiet", "--locked", "--with-requirements", "config/tools/requirements.txt"]
+    if mutation:
+        wrapped += ["--with-requirements", "config/tools/mutation/requirements.txt"]
+        env = {key: value for key, value in (env or os.environ).items() if key != "UV_NO_BUILD"}
+    wrapped.append("--")
     sys.stdout.flush()
     return subprocess.call(wrapped + command, cwd=ROOT, env=env)
 
 
 def environment():
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", UV_PYTHON_DOWNLOADS="never",
+    # sys.monitoring measures line coverage with almost no overhead (Python 3.12 and later).
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", UV_PYTHON_DOWNLOADS="never", COVERAGE_CORE="sysmon",
                UV_PROJECT_ENVIRONMENT=os.path.join(ROOT, "build", "venv"))
     env["PYTHONPATH"] = os.pathsep.join([os.path.join(ROOT, "src"), LANG])
+    # Only ready-built wheels: a source package would run its own code while it is installed.
+    if not builds_allowed():
+        env["UV_NO_BUILD"] = "1"
     return env
+
+
+def builds_allowed():
+    try:
+        return thresholds().get("install.build.scripts") == "allowed"
+    except OSError:
+        return False
 
 
 def fail_all(reason):
@@ -212,7 +231,8 @@ def main():
         fail_all("uv is not installed (see docs/language.md)")
         return 1
     if run(["python", "-c", ""], env) != 0:
-        fail_all("the environment cannot be built: is uv.lock up to date (uv lock)?")
+        fail_all("the environment cannot be built: is uv.lock up to date (uv lock)? Does a dependency ship only "
+                 "source (install.build.scripts)?")
         return 1
     package = root_package()
     problems = misplaced_code(python_files(ROOT), package)
@@ -224,6 +244,8 @@ def main():
         return 1
 
     limits = thresholds()
+    record("FF-SEC-INSTALL", "skipped builds are allowed (install.build.scripts)" if builds_allowed()
+           else "pass no dependency was built while installing")
     targets = [d for d in ("src", "tests") if os.path.isdir(os.path.join(ROOT, d))]
     ruff = ["ruff", "--config", "config/ruff.toml"]
     for check, command, failure in (
@@ -245,11 +267,13 @@ def main():
     record("FF-MNT-COVERAGE", "pass" if covered == 0 else f"fail line coverage below {minimum:g} %")
 
     modules = changed_modules(package)
-    if modules == []:
+    if limits.get("mutation.run") != "on":
+        record("FF-MNT-MUTATION", "skipped mutation testing is off (mutation.run in quality/thresholds.properties)")
+    elif modules == []:
         record("FF-MNT-MUTATION", "pass no production file changed since the session base (CI mutates all)")
     else:
         mutation = run(["python", "scripts/lang/mutation.py", limits["mutation.score.minimum"],
-                        *(modules or [f"src/{package}"])], env)
+                        limits["mutation.timeout.seconds"], *(modules or [f"src/{package}"])], env, mutation=True)
         scope = "" if modules is None else " (changed files only; CI mutates every file)"
         record("FF-MNT-MUTATION",
                ("pass" if mutation == 0 else "fail see the mutation output above") + scope)

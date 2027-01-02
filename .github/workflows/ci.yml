@@ -43,6 +43,11 @@ jobs:
           set -o pipefail
           tests/sample/run-python.sh "$RUNNER_TEMP/sample" 2>&1 | tee "$RUNNER_TEMP/sample.log" || {
             python3 tests/annotate.py sample-python "$RUNNER_TEMP/sample.log"; exit 1; }
+      - name: Opengrep finds the planted weakness and passes the sample
+        run: python3 "$RUNNER_TEMP/sample/project/scripts/quality/opengrep_gate.py"
+      - name: The Dockerfile example builds for the sample
+        run: docker build --file docs/Dockerfile.example --tag sample:ci .
+        working-directory: ${{ runner.temp }}/sample/project
 
   sample-java-gradle:
     runs-on: ubuntu-latest
@@ -76,3 +81,16 @@ jobs:
           set -o pipefail
           tests/sample/run.sh "$RUNNER_TEMP/sample" 2>&1 | tee "$RUNNER_TEMP/sample.log" || {
             python3 tests/annotate.py sample-java-gradle "$RUNNER_TEMP/sample.log"; exit 1; }
+      - name: Opengrep finds the planted weakness and passes the sample
+        run: python3 "$RUNNER_TEMP/sample/scripts/quality/opengrep_gate.py"
+      - name: The Dockerfile example builds and runs for the sample
+        working-directory: ${{ runner.temp }}/sample
+        run: |
+          mkdir -p src/main/java/com/example
+          printf '%s\n' 'package com.example;' '' '/** Entry point for the image test only. */' \
+            'public final class Main {' '  private Main() {}' '' '  /** Starts. */' \
+            '  public static void main(String[] args) {' '    System.out.println("started");' '  }' '}' \
+            >src/main/java/com/example/Main.java
+          printf '%s\n' "apply plugin: 'application'" "application { mainClass = 'com.example.Main' }" >>build.gradle
+          docker build --file docs/Dockerfile.example --tag sample:ci .
+          docker run --rm sample:ci | grep -qx started

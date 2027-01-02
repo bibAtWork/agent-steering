@@ -1,3 +1,6 @@
 # Harness-wide threshold policy for Python (format: scripts/quality/policy.txt). Human-only.
 sast.min.confidence            oneof  LOW,MEDIUM
-codeql.min.security.severity   max    7.0
+opengrep.min.severity          oneof  INFO,WARNING
+mutation.run                   oneof  off,on
+install.build.scripts          oneof  forbidden,allowed
+mutation.timeout.seconds       min    60

@@ -11,6 +11,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "templates/java-gradle/scripts/la
 
 LOG_OK = """> Task :qualityGateSelfCheck UP-TO-DATE
 > Task :compileJava
+> Task :qualityGateSelfCheck
 > Task :formatCheck
 > Task :checkstyleMain
 > Task :checkstyleTest
@@ -90,13 +91,20 @@ class JavaResultsTest(unittest.TestCase):
     def test_all_pass(self):
         results = self.run_results()
         self.assertTrue(all(value.startswith("pass") for value in results.values()), results)
-        self.assertEqual(set(results), {"FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-MNT-COVERAGE", "FF-MNT-ARCHITECTURE",
+        self.assertEqual(set(results), {"FF-SEC-INSTALL", "FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-MNT-COVERAGE", "FF-MNT-ARCHITECTURE",
                                         "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE", "FF-MNT-MUTATION", "FF-SEC-SAST",
                                         "FF-REL-NULLNESS"})
         gherkin = json.loads((self.root / "build/verify/gherkin.json").read_text())
         self.assertEqual(gherkin[0]["tags"], ["@reliability", "@QA-R1"])
         self.assertEqual(gherkin[0]["status"], "PASSED")
         self.assertIn("pass 1 tests", results["FF-FUN-TESTS"])  # acceptance case not counted twice
+
+    def test_build_code_must_be_approved(self):
+        log = LOG_OK + " - build code not approved: processor org.example:gen (config/build-code.txt)\n"
+        self.assertEqual(self.run_results(log)["FF-SEC-INSTALL"],
+                         "fail not approved in config/build-code.txt: processor org.example:gen")
+        without = LOG_OK.replace("> Task :qualityGateSelfCheck\n", "")
+        self.assertTrue(self.run_results(without)["FF-SEC-INSTALL"].startswith("fail"))
 
     def test_failed_and_skipped_tasks(self):
         log = LOG_OK.replace("> Task :checkstyleTest", "> Task :checkstyleTest FAILED").replace(
@@ -119,6 +127,15 @@ class JavaResultsTest(unittest.TestCase):
         self.assertIn("45 is below threshold", results["FF-MNT-MUTATION"])
         self.assertTrue(results["FF-SEC-SAST"].startswith("fail spotbugsMain failed"))
         self.assertTrue(results["FF-REL-NULLNESS"].startswith("fail compileJava failed"))
+
+    def test_mutation_switched_off_is_reported_as_skipped(self):
+        import os
+        os.environ["PITEST_SCOPE"] = "off"
+        try:
+            results = self.run_results(LOG_OK.replace("> Task :pitest\n", ""))
+        finally:
+            del os.environ["PITEST_SCOPE"]
+        self.assertTrue(results["FF-MNT-MUTATION"].startswith("skipped mutation testing is off"))
 
     def test_local_mutation_scope_is_reported(self):  # N6
         import os

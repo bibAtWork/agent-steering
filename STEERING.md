@@ -228,6 +228,12 @@ the top.
 - Avoid `null` returns/params where callers would have to guard; prefer
   empty collections, `Optional`/`Maybe`, or explicit sentinel objects.
 
+**Configure, do not hard-code.** A value that someone running the software may need to change without a new
+release is a setting: limits, timeouts, schedules, batch sizes, addresses, the list of things processed. Give it a
+validated default, reject unknown keys and out-of-range values at start-up, and keep secrets out of the settings
+file. This is not a licence for speculative options (YAGNI, §1): make configurable what has a value that can
+differ between runs or installations, not what could be imagined to vary.
+
 ## 5. Security by design
 
 Security is a cross-cutting responsibility, not a feature bolted on
@@ -260,6 +266,15 @@ logic works.
 - Log security-relevant events (auth failures, permission denials, input
   validation rejections) without logging the secret, credential, or PII
   involved in them (see §8's Observability guidance).
+
+**Installing a dependency must not run its code.** Install scripts are a common way into developer machines and
+build runners.
+
+- Python: install ready-built wheels only (`UV_NO_BUILD=1`, `pip install --only-binary=:all:`).
+- Node: `ignore-scripts=true` (and `allowBuilds`-style exceptions only by review).
+- Where a tool cannot forbid it (build plugins), pin exact versions, verify checksums and add few.
+- An exception is a recorded decision, not a default. This narrows one way in; code of a dependency still runs
+  when the program and its tests run, so pinning, scanning and reviewing dependencies stay necessary.
 
 ## 6. Design patterns (GoF) — apply only to a problem that already exists
 
@@ -424,6 +439,21 @@ defines "legacy code" simply as code without tests.
 - Never log secrets, credentials, or PII (ties to §5's security
   guidance).
 
+**What every deployed application offers, and no more than it needs**
+
+- Health: one address that answers whether it can do its work (a check of what it depends on, not only that the
+  process runs), and an alert when it cannot or when a scheduled job did not run.
+- Logs: structured, one line per event, with an id that ties the events of one request or run together.
+- Metrics: request or run rate, errors, duration and saturation, and one usage count per feature, so that unused
+  and failing features are visible. Count uses, never people.
+- Traces: where a request crosses a process or network boundary. A single process gains little from them.
+- Quality goals in production: each runtime scenario names the metrics that watch it (`monitored_by`) or says why
+  there are none; alerts follow its response measure. Goals checked by the build (structure, style, coverage)
+  are not watched in production.
+- Learning cycle: after a release and at a fixed interval, compare the metrics with the scenarios and with what was
+  expected of each feature, and turn what differs into a change, an ADR or a removed feature. A signal nobody
+  looks at and no alert uses should be removed.
+
 ## 9. Testing: TDD and BDD
 
 **Scope: applies to software-development projects only.** It does not
@@ -489,6 +519,27 @@ implementation with TDD unit cycles while applying §§1–8. For a bug fix,
 write a failing regression test first. During a pure refactor (§7), don't
 add or change test *behavior* coverage — tests should already exist and
 stay green throughout.
+
+**Keep verification fast.** A check that takes long is run rarely and late.
+
+- Give verification a time budget and treat exceeding it as a defect.
+- Measure where the time goes before optimising it.
+- Prepare an expensive fixture (a server, a database, a large data set) once per run and give each test a cheap
+  copy, rather than building it again.
+- Do not wait in tests: inject clocks, pauses and rate limits.
+- Use the cheapest tool setting that gives the same verdict (a lighter coverage measurement, for example), and
+  move a check that takes hours into a scheduled job rather than into every change.
+- Never buy speed by checking less without saying so: record it as a trade-off in the quality catalogue.
+
+**Test with a snapshot of real data.** Made-up data only holds the cases its author thought of: wrong units,
+unexpected spellings, gaps.
+
+- Take a snapshot of real data once, and test against that copy. Tests never query a live source: they would be
+  slow, change between runs and load someone else's system.
+- Keep the fast tests on small made-up data; run the snapshot as an acceptance step before merging a change that
+  reads or works out data.
+- Keep the snapshot outside the repository when it is personal, confidential or not yours to pass on, and record
+  when and how it was taken so it can be renewed.
 
 ## 10. Infrastructure and Infrastructure-as-Code (IaC)
 
@@ -635,6 +686,10 @@ originals:
       hiding an unclear or accumulating responsibility?
 - [ ] Am I adding any abstraction, parameter, or configuration option that
       isn't needed by a concrete requirement (YAGNI, §1)?
+- [ ] Is a value that an operator may need to change a validated setting, not a
+      constant (§4)?
+- [ ] Has a change that reads or works out data been tried against a snapshot of
+      real data, without querying a live source (§9)?
 - [ ] Would changing this module's internals require changes elsewhere
       outside its interface (coupling check)?
 - [ ] If this changes a public interface, is it additive, or properly

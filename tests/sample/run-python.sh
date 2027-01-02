@@ -97,6 +97,26 @@ printf '\n[tool.ruff]\nexclude = ["src"]\n[tool.mypy]\nignore_errors = true\n' >
 printf '\n\ndef shout(value: str | None) -> str:\n    """Shouts."""\n    return value.upper()\n' >>src/example/domain/order.py
 expect_fail FF-REL-NULLNESS "tool settings in pyproject.toml that switch checks off"
 
+echo "== a duplicated test is reported by the overlap helper"
+cp tests/unit/test_order.py tests/unit/test_order_again.py
+python3 scripts/lang/test_overlap.py HEAD >"$logs/overlap.log" 2>&1 || { cat "$logs/overlap.log" >&2; exit 1; }
+grep -q 'test_order_again.*also covered by.*test_order\.' "$logs/overlap.log" || {
+  cat "$logs/overlap.log" >&2; echo "NOT REPORTED: a duplicated test" >&2; exit 1; }
+rm tests/unit/test_order_again.py
+echo "reported: a duplicated test"
+
+echo "== a dependency that ships only source must not be built (FF-SEC-INSTALL)"
+cp uv.lock "$logs/uv.lock.saved"
+mkdir -p "$work/srconly-1.0/srconly"
+printf '[project]\nname = "srconly"\nversion = "1.0"\n[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n' >"$work/srconly-1.0/pyproject.toml"
+: >"$work/srconly-1.0/srconly/__init__.py"
+tar -C "$work" -czf "$work/srconly-1.0.tar.gz" srconly-1.0
+printf '\n[tool.uv.sources]\nsrconly = { path = "%s" }\n' "$work/srconly-1.0.tar.gz" >>pyproject.toml
+sed -i 's/^dependencies = \["pydantic>=2.14"\]/dependencies = ["pydantic>=2.14", "srconly"]/' pyproject.toml
+uv lock -q
+expect_fail FF-SEC-INSTALL "a dependency that has to be built"
+cp "$logs/uv.lock.saved" uv.lock
+
 echo "== a developer-only file changed outside a signed commit must fail (FF-SEC-GUARDRAILS)"
 printf '\n' >>config/mypy.ini
 if python3 scripts/agent-hooks/integrity.py >"$logs/integrity.log" 2>&1; then

@@ -32,14 +32,25 @@ RESULTS = "build/verify/results"
 GHERKIN_RESULTS = "build/verify/gherkin.json"
 # The check that runs Gherkin scenarios; every language template provides it.
 ACCEPTANCE_CHECK = "FF-FUN-ACCEPTANCE"
-ISO_25010 = {  # ISO/IEC 25010:2023 product quality characteristics (2011 names accepted)
-    "Functional suitability", "Performance efficiency", "Compatibility", "Interaction capability",
-    "Reliability", "Security", "Maintainability", "Flexibility", "Safety", "Usability", "Portability",
+# ISO/IEC 25010:2023 product quality model: characteristic -> sub-characteristics.
+ISO_25010 = {
+    "Functional suitability": ("Functional completeness", "Functional correctness", "Functional appropriateness"),
+    "Performance efficiency": ("Time behaviour", "Resource utilization", "Capacity"),
+    "Compatibility": ("Co-existence", "Interoperability"),
+    "Interaction capability": ("Appropriateness recognizability", "Learnability", "Operability",
+                               "User error protection", "User engagement", "Inclusivity", "User assistance",
+                               "Self-descriptiveness"),
+    "Reliability": ("Faultlessness", "Availability", "Fault tolerance", "Recoverability"),
+    "Security": ("Confidentiality", "Integrity", "Non-repudiation", "Accountability", "Authenticity", "Resistance"),
+    "Maintainability": ("Modularity", "Reusability", "Analysability", "Modifiability", "Testability"),
+    "Flexibility": ("Adaptability", "Scalability", "Installability", "Replaceability"),
+    "Safety": ("Operational constraint", "Risk identification", "Fail safe", "Hazard warning", "Safe integration"),
 }
 SCENARIO_PARTS = ("source", "stimulus", "artifact", "environment", "response", "response_measure")
 SCENARIO_ID = re.compile(r"^QA-[A-Z][A-Z0-9]*$")
 QA_TAG = re.compile(r"^@(QA-[A-Z][A-Z0-9]*)$")
 PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.-]+)\}")
+METRIC_NAME = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*$")
 ZERO = re.compile(r"(?<![\w.{])0(?![\w.}])")
 SCENARIO_KEYWORDS = ("Scenario:", "Scenario Outline:", "Scenario Template:", "Example:")
 
@@ -256,7 +267,7 @@ def validate(catalogue, registry, thresholds, features):
         name = attribute.get("name")
         if name not in ISO_25010:
             errors.append(f"{attribute_id}: '{name}' is not an ISO/IEC 25010 characteristic "
-                          f"({', '.join(sorted(ISO_25010))})")
+                          f"({', '.join(ISO_25010)})")
         priority = attribute.get("priority")
         if not isinstance(priority, int) or priority < 1:
             errors.append(f"{attribute_id}: priority must be a positive integer")
@@ -275,6 +286,64 @@ def validate(catalogue, registry, thresholds, features):
     return errors
 
 
+def validate_characteristics(scenario_id, named):
+    """A quality goal addresses one or more ISO/IEC 25010:2023 characteristics, each written as
+    'Characteristic' or 'Characteristic / Sub-characteristic'."""
+    if not isinstance(named, list) or not named:
+        return [f"{scenario_id}: 'characteristics' must list at least one ISO/IEC 25010:2023 characteristic, "
+                "for example [Reliability / Fault tolerance]"]
+    return [error for entry in named for error in characteristic_errors(scenario_id, entry)]
+
+
+def characteristic_errors(scenario_id, entry):
+    name, separator, part = (piece.strip() for piece in str(entry).partition("/"))
+    if name not in ISO_25010:
+        return [f"{scenario_id}: '{name}' is not an ISO/IEC 25010:2023 characteristic ({', '.join(ISO_25010)})"]
+    if separator and part not in ISO_25010[name]:
+        return [f"{scenario_id}: '{part}' is not a sub-characteristic of {name} in ISO/IEC 25010:2023 "
+                f"({', '.join(ISO_25010[name])})"]
+    return []
+
+
+TRADEOFF_KEYS = ("favours", "over", "because")
+
+
+def validate_tradeoffs(scenario_id, tradeoffs):
+    """A trade-off is optional. Where a goal costs another quality, it says which one and why."""
+    if tradeoffs is None:
+        return []
+    if not isinstance(tradeoffs, list) or not tradeoffs:
+        return [f"{scenario_id}: 'tradeoffs' is a list of {{favours, over, because}}; leave it out if there is none"]
+    errors = []
+    for entry in tradeoffs:
+        if not isinstance(entry, dict) or set(entry) != set(TRADEOFF_KEYS) or not str(entry["because"]).strip():
+            errors.append(f"{scenario_id}: a trade-off needs {', '.join(TRADEOFF_KEYS)}, and nothing else")
+            continue
+        errors += characteristic_errors(scenario_id, entry["favours"]) + characteristic_errors(scenario_id,
+                                                                                               entry["over"])
+        if str(entry["favours"]).strip() == str(entry["over"]).strip():
+            errors.append(f"{scenario_id}: a trade-off favours one characteristic over another one")
+    return errors
+
+
+def validate_monitoring(scenario_id, scenario):
+    """A runtime goal (a Gherkin scenario) says how production watches it, or why it does not."""
+    signals, reason = scenario.get("monitored_by"), scenario.get("not_monitored")
+    if signals is None and reason is None:
+        if not scenario.get("gherkin"):
+            return []
+        return [f"{scenario_id}: a runtime scenario names the metrics that watch it in production (monitored_by), "
+                "or why there are none (not_monitored)"]
+    if signals is not None and reason is not None:
+        return [f"{scenario_id}: give monitored_by or not_monitored, not both"]
+    if reason is not None:
+        return [] if str(reason).strip() else [f"{scenario_id}: not_monitored needs a reason"]
+    if not isinstance(signals, list) or not signals or not all(
+            isinstance(name, str) and METRIC_NAME.match(name) for name in signals):
+        return [f"{scenario_id}: monitored_by is a list of metric names, for example [http_requests_total]"]
+    return []
+
+
 def validate_scenario(scenario, registry, thresholds, seen, referenced):
     errors = []
     scenario_id = scenario.get("id", "?")
@@ -286,6 +355,9 @@ def validate_scenario(scenario, registry, thresholds, seen, referenced):
     for part in SCENARIO_PARTS:
         if not str(scenario.get(part) or "").strip():
             errors.append(f"{scenario_id}: missing scenario part '{part}'")
+    errors += validate_characteristics(scenario_id, scenario.get("characteristics"))
+    errors += validate_tradeoffs(scenario_id, scenario.get("tradeoffs"))
+    errors += validate_monitoring(scenario_id, scenario)
     measure = str(scenario.get("response_measure") or "")
     placeholders = PLACEHOLDER.findall(measure)
     for key in placeholders:

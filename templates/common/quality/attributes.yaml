@@ -4,6 +4,11 @@
 # names the fitness functions that verify it, every fitness function exists (scripts/checks.txt,
 # scripts/lang/checks.txt), and every registered check serves an attribute. It prints a per-attribute summary.
 #
+# Every scenario names the ISO/IEC 25010:2023 characteristics it addresses (`characteristics`), one or more,
+# each as 'Characteristic' or 'Characteristic / Sub-characteristic'.
+# `tradeoffs` (optional) records where a goal costs another quality: a list of {favours, over, because}.
+# A runtime scenario (gherkin: true) also says how production watches it: `monitored_by` (metric names the
+# application exposes) or `not_monitored` (why not). scripts/quality/signals.py checks a running application.
 # Scenario = SEI quality attribute scenario: source, stimulus, artifact, environment, response,
 # response_measure. {key} in a response measure is read from quality/thresholds.properties.
 # gherkin: true = the scenario is also written as Gherkin, tagged with its id (e.g. @QA-R1), in the features
@@ -17,6 +22,7 @@ attributes:
     scenarios:
       - id: QA-S1
         title: No secrets in the repository
+        characteristics: [Security / Confidentiality]
         source: developer or agent
         stimulus: adds a credential to a file
         artifact: repository
@@ -24,8 +30,26 @@ attributes:
         response: the change is rejected
         response_measure: 0 secrets found by the secret scanner
         fitness_functions: [FF-SEC-SECRETS]
+      - id: QA-S6
+        title: Installing dependencies runs none of their code
+        characteristics: [Security / Integrity]
+        source: a dependency, or an attacker who published a version of it
+        stimulus: ships a script that runs while it is installed
+        artifact: developer machines, CI runners and images
+        environment: any installation of dependencies
+        response: >-
+          only ready-built packages are installed, and only code a person approved runs during a build
+        response_measure: >-
+          0 dependencies built or run at install time (mutation testing, when on, builds one package its tool
+          needs) and 0 build plugins or processors that are not approved
+        fitness_functions: [FF-SEC-INSTALL]
+        tradeoffs:
+          - favours: Security / Integrity
+            over: Flexibility / Adaptability
+            because: a dependency that ships only source cannot be used unless the project allows builds
       - id: QA-S2
         title: No known vulnerable dependencies or misconfigurations
+        characteristics: [Security / Resistance]
         source: dependency or configuration change
         stimulus: introduces a known vulnerability or misconfiguration
         artifact: dependencies (lock files) and infrastructure files
@@ -35,15 +59,25 @@ attributes:
         fitness_functions: [FF-SEC-DEPENDENCIES]
       - id: QA-S3
         title: Own code has no known vulnerable patterns
+        characteristics: [Security / Resistance, Security / Integrity]
         source: developer or agent
         stimulus: writes code with an injection, crypto or deserialisation weakness
         artifact: production code
-        environment: any change; CodeQL on pull requests and the default branch
+        environment: any change; Opengrep on pull requests and the default branch
         response: the change is rejected
-        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 CodeQL alerts with security severity >= {codeql.min.security.severity}
-        fitness_functions: [FF-SEC-SAST, FF-SEC-CODEQL]
+        response_measure: 0 static analysis findings at confidence {sast.min.confidence} or higher, 0 Opengrep security findings of severity {opengrep.min.severity} or higher at that confidence
+        fitness_functions: [FF-SEC-SAST, FF-SEC-OPENGREP]
+        tradeoffs:
+          - favours: Maintainability / Testability
+            over: Security / Resistance
+            because: Opengrep runs on every machine and in private repositories without a paid service; its free rules find less than CodeQL's
       - id: QA-S4
         title: Only the developer changes the harness
+        characteristics: [Security / Integrity, Security / Accountability]
+        tradeoffs:
+          - favours: Security / Integrity
+            over: Maintainability / Modifiability
+            because: every change to the guardrails waits for the developer's signature, which slows changes to the harness
         source: an agent, or code it wrote that runs later (build script, test, hook-run verify)
         stimulus: changes a developer-only file (hooks, scripts, CI, agent configuration, quality wiring)
         artifact: the guardrail files of the harness
@@ -53,6 +87,7 @@ attributes:
         fitness_functions: [FF-SEC-GUARDRAILS, FF-SEC-GUARDRAILS-CI]
       - id: QA-S5
         title: AI-DLC approvals are a person's and AI-DLC follows the harness
+        characteristics: [Security / Accountability, Security / Authenticity]
         source: an agent working in an AI-DLC workflow (templates/aidlc)
         stimulus: promotes a proposed feature or quality scenario, or runs AI-DLC with rules that contradict the harness
         artifact: approved features, quality/, AI-DLC memory and plugin selection
@@ -65,6 +100,8 @@ attributes:
       # put the number in thresholds.properties, for example:
       #  - id: QA-S9
       #    title: Repeated failed logins lock the account
+      #    characteristics: [Security / Resistance]
+      #    monitored_by: [login_failures_total]
       #    source: an attacker
       #    stimulus: tries wrong passwords for one account
       #    artifact: login
@@ -81,6 +118,7 @@ attributes:
     scenarios:
       - id: QA-R1
         title: No null dereference in production code
+        characteristics: [Reliability / Faultlessness]
         source: developer or agent
         stimulus: uses a value that may be null without a check
         artifact: production code
@@ -92,6 +130,11 @@ attributes:
       # fault-injecting fake at the seam (docs/STEERING.md section 9), for example:
       #  - id: QA-R2
       #    title: Payment provider times out
+      #    characteristics: [Reliability / Fault tolerance]
+      #    monitored_by: [orders_payment_pending_total]
+      #    tradeoffs:
+      #      - {favours: Reliability / Availability, over: Functional suitability,
+      #         because: the order is accepted before the payment is known}
       #    source: payment provider
       #    stimulus: does not respond
       #    artifact: order placement
@@ -107,6 +150,7 @@ attributes:
     scenarios:
       - id: QA-M1
         title: Code follows one style
+        characteristics: [Maintainability / Analysability]
         source: developer or agent
         stimulus: changes code
         artifact: source code
@@ -116,6 +160,7 @@ attributes:
         fitness_functions: [FF-MNT-FORMAT, FF-MNT-STYLE]
       - id: QA-M2
         title: Modules stay decoupled
+        characteristics: [Maintainability / Modularity]
         source: developer or agent
         stimulus: adds a dependency between packages or layers
         artifact: module structure
@@ -125,6 +170,7 @@ attributes:
         fitness_functions: [FF-MNT-ARCHITECTURE]
       - id: QA-M3
         title: All code is covered by tests
+        characteristics: [Maintainability / Testability]
         source: developer or agent
         stimulus: adds or changes code
         artifact: all code, not only new or changed code
@@ -134,6 +180,7 @@ attributes:
         fitness_functions: [FF-MNT-COVERAGE]
       - id: QA-M4
         title: Tests detect changed behaviour
+        characteristics: [Maintainability / Testability]
         source: developer or agent
         stimulus: writes tests that execute code without checking it
         artifact: unit tests
@@ -141,8 +188,13 @@ attributes:
         response: weak tests are rejected
         response_measure: mutation score >= {mutation.score.minimum} %
         fitness_functions: [FF-MNT-MUTATION]
+        tradeoffs:
+          - favours: Performance efficiency / Time behaviour
+            over: Maintainability / Testability
+            because: mutation testing runs only with mutation.run=on; until then coverage alone gates the tests
       - id: QA-M5
         title: The architecture is documented before it is built
+        characteristics: [Maintainability / Analysability]
         source: developer or agent
         stimulus: adds a top-level building block, a diagram or an architecture decision
         artifact: docs/architecture/arc42.md and its diagrams
@@ -150,9 +202,20 @@ attributes:
         response: the arc42 document and its diagrams-as-code sources describe it; other changes need no documentation update
         response_measure: 0 missing sections in the architecture document, 0 diagrams or top-level building blocks without a valid PlantUML or Mermaid source
         fitness_functions: [FF-MNT-ARCH-DOCS]
+      - id: QA-M6
+        title: Verification stays fast enough to run on every change
+        characteristics: [Maintainability / Testability]
+        source: developer or agent
+        stimulus: runs ./scripts/verify.sh
+        artifact: the checks and tests
+        environment: any change, locally and in CI
+        response: a run that takes too long is rejected
+        response_measure: a run takes at most {verify.duration.max.seconds} s
+        fitness_functions: [FF-MNT-VERIFY-TIME]
       # Design-time scenario about the product (modifiability), verified by an architecture rule:
       #  - id: QA-M9
       #    title: A new payment provider is an adapter
+      #    characteristics: [Maintainability / Modifiability, Flexibility / Replaceability]
       #    source: product owner
       #    stimulus: asks for another payment provider
       #    artifact: order placement
@@ -169,6 +232,7 @@ attributes:
     scenarios:
       - id: QA-F1
         title: Specified behaviour works
+        characteristics: [Functional suitability / Functional correctness]
         source: developer or agent
         stimulus: changes behaviour
         artifact: application code
@@ -178,6 +242,7 @@ attributes:
         fitness_functions: [FF-FUN-TESTS]
       - id: QA-F2
         title: Approved acceptance scenarios pass
+        characteristics: [Functional suitability / Functional correctness]
         source: developer or agent
         stimulus: changes behaviour
         artifact: features approved by the architect or product owner

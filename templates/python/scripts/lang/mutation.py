@@ -20,12 +20,12 @@ COPY_SKIP = shutil.ignore_patterns(".git", "build", ".venv", "__pycache__")
 EXCLUDED_OPERATORS = ["core/ReplaceBinaryOperator_BitOr_.*"]
 
 
-def config_text(modules, python):
+def config_text(modules, python, timeout=600):
     command = (f"{python} -m pytest -c config/pytest.ini --rootdir=. -x -q tests --ignore=tests/architecture")
     return "\n".join([
         "[cosmic-ray]",
         f"module-path = {json.dumps(modules)}",
-        "timeout = 60.0",
+        f"timeout = {float(timeout)}",
         "excluded-modules = []",
         f"test-command = {json.dumps(command)}",
         "",
@@ -71,11 +71,11 @@ def tool(*command, hint=""):
 
 
 def main():
-    minimum, modules = float(sys.argv[1]), sys.argv[2:]
+    minimum, timeout, modules = float(sys.argv[1]), float(sys.argv[2]), sys.argv[3:]
     shutil.rmtree(WORK, ignore_errors=True)
     shutil.copytree(ROOT, WORK, ignore=COPY_SKIP, symlinks=True)
     with open(os.path.join(WORK, "cosmic-ray.toml"), "w", encoding="utf-8") as handle:
-        handle.write(config_text(modules, sys.executable))
+        handle.write(config_text(modules, sys.executable, timeout))
     # Without a passing unmutated run, every mutant would look killed.
     tool("cosmic-ray", "baseline", "cosmic-ray.toml", hint=": the tests must exist and pass on the unchanged code")
     tool("cosmic-ray", "init", "cosmic-ray.toml", "session.sqlite")

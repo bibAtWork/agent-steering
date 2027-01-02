@@ -1,0 +1,16 @@
+# For a deployable service: copy to Dockerfile, replace `com.example.Main`, and add to build.gradle:
+#   apply plugin: 'application'
+#   application { mainClass = 'com.example.Main' }
+# CI then builds the image on every change and publish.yml publishes it on version tags. Only the compiled
+# libraries reach the published image; the base images are pinned to one exact build.
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630 AS build
+WORKDIR /app
+COPY . .
+RUN ./gradlew --no-daemon --console=plain installDist
+
+FROM eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7
+WORKDIR /app
+COPY --from=build /app/build/install/*/lib/ /app/lib/
+
+USER 10001:10001
+ENTRYPOINT ["java", "-cp", "/app/lib/*", "com.example.Main"]

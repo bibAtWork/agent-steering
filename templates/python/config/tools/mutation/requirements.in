@@ -1,0 +1,5 @@
+# The mutation testing tool, installed only when mutation.run=on: it needs a package that ships as source only,
+# so installing it builds that package (FF-SEC-INSTALL). Human-only. Regenerate after requirements.txt:
+#   uv pip compile --universal --python-version 3.12 config/tools/mutation/requirements.in -o config/tools/mutation/requirements.txt
+-c ../requirements.txt
+cosmic-ray

@@ -2,7 +2,7 @@
 """In-code suppressions are allowed only with a written reason (owner decision).
 
 Covers everything in src/ and tests/ that switches a check off for a site: # noqa, # type: ignore, # nosec,
-# pragma: no cover/branch/mutate, # fmt: off/skip, # isort:, CodeQL lgtm[...] / codeql[...], # nosemgrep,
+# pragma: no cover/branch/mutate, # fmt: off/skip, # isort:, # nosem, # nosemgrep,
 skipped or expected-to-fail tests, and @no_type_check.
 A reason is a comment "Reason: <at least 10 characters>" on the same line or in the comment and decorator
 lines directly above, or reason="<at least 10 characters>" on a pytest skip or xfail mark.
@@ -19,7 +19,7 @@ import tokenize
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MIN_REASON = 10
 COMMENT = re.compile(r"#\s*(noqa\b|type:\s*ignore|nosec\b|pragma:\s*no\s*(cover|branch|mutate)|"
-                     r"fmt:\s*(off|skip)|isort:|nosemgrep)|\blgtm\[|\bcodeql\[", re.IGNORECASE)
+                     r"fmt:\s*(off|skip)|isort:|nosem(grep)?\b)", re.IGNORECASE)
 CODE = re.compile(r"\bmark\.(skip|skipif|xfail)\b|\bpytest\.(skip|xfail|importorskip)\s*\(|"
                   r"\bimportorskip\s*\(|@(\w+\.)*no_type_check\b|\bunittest\.skip")
 WHOLE_FILE = re.compile(r"#\s*(ruff|flake8):\s*noqa|#\s*mypy:", re.IGNORECASE)

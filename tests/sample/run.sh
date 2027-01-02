@@ -52,6 +52,15 @@ git -c user.name=ci -c user.email=ci@example.invalid commit -qm "sample: install
 
 echo "== verify"
 ./scripts/verify.sh
+echo "== a duplicated test is reported by the overlap helper"
+tests=src/test/java/com/example/domain/model
+sed 's/OrderTest/OrderAgainTest/' "$tests/OrderTest.java" >"$tests/OrderAgainTest.java"
+python3 scripts/lang/test_overlap.py HEAD >"$work/overlap.log" 2>&1 || { cat "$work/overlap.log" >&2; exit 1; }
+grep -q 'OrderAgainTest\..*also covered by.*OrderTest\.' "$work/overlap.log" || {
+  cat "$work/overlap.log" >&2; echo "NOT REPORTED: a duplicated test" >&2; exit 1; }
+rm "$tests/OrderAgainTest.java"
+echo "reported: a duplicated test"
+
 echo "== the gate protects itself: each weakened build.gradle must fail"
 cp build.gradle "$work/build.gradle.orig"
 while IFS= read -r weakening; do
@@ -69,6 +78,18 @@ while IFS= read -r weakening; do
   echo "detected: $weakening"
 done <"$template/example/weakened-gates.txt"
 cp "$work/build.gradle.orig" build.gradle
+
+echo "== a build plugin nobody approved must fail (FF-SEC-INSTALL)"
+cp config/build-code.txt "$work/build-code.orig"
+sed -i '/info\.solidsoft\.pitest/d' config/build-code.txt
+if ./gradlew -q qualityGateSelfCheck >"$work/build-code.log" 2>&1; then
+  echo "NOT DETECTED: unapproved build plugin" >&2
+  exit 1
+fi
+grep -q 'build code not approved: buildscript info.solidsoft.pitest' "$work/build-code.log" ||
+  { cat "$work/build-code.log" >&2; exit 1; }
+cp "$work/build-code.orig" config/build-code.txt
+echo "detected: unapproved build plugin"
 
 echo "== production code outside the base package must fail (round 3, #9)"
 mkdir -p src/main/java/org/other

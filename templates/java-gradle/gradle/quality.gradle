@@ -11,6 +11,7 @@ def threshold = { String key ->
 }
 def minimumLineCoverage = threshold('coverage.line.minimum') as BigDecimal
 def minimumMutationScore = threshold('mutation.score.minimum') as Integer
+def mutationTimeoutMillis = (threshold('mutation.timeout.seconds') as Integer) * 1000
 // A script plugin cannot import classes of plugins applied in build.gradle: look enums up through the plugin.
 def spotbugsEnum = { String type, String value ->
     Enum.valueOf(extensions.getByName('spotbugs').class.classLoader.loadClass("com.github.spotbugs.snom.$type"), value)
@@ -113,7 +114,7 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('compileJava') { options.errorprone.error('NullAway') }
 tasks.named('compileTestJava') { options.errorprone.disable('NullAway') }
 
-// Security: static analysis of own code. CodeQL runs in CI (.github/workflows/verify.yml).
+// Security: static analysis of own code. Opengrep runs in CI (.github/workflows/verify.yml).
 spotbugs {
     toolVersion = '4.10.5'
     effort = spotbugsEnum('Effort', 'MAX')
@@ -136,6 +137,7 @@ pitest {
     targetClasses = pitTargets
     targetTests = pitTests
     mutationThreshold = minimumMutationScore
+    timeoutConstInMillis = mutationTimeoutMillis
     outputFormats = ['XML', 'HTML']
     timestampedReports = false
     // No incremental history: current PIT needs a separate (commercial) history plugin for it.
@@ -145,6 +147,46 @@ test {
     useJUnitPlatform()
     // Cucumber messages feed the per-scenario results (scripts/lang/results.py).
     outputs.dir(layout.buildDirectory.dir('cucumber'))
+}
+
+// Security: code that runs during the build, and who approved it (config/build-code.txt).
+def approvedBuildCode = rootProject.file('config/build-code.txt').readLines()*.trim()
+        .findAll { it && !it.startsWith('#') } as Set
+def buildCodeProblems = {
+    def used = [] as Set
+    def code = [processor  : [configurations.annotationProcessor, configurations.testAnnotationProcessor],
+                buildscript: [project.buildscript.configurations.classpath]]
+    code.each { kind, sources ->
+        sources.each { configuration ->
+            configuration.allDependencies.each { dependency ->
+                def name = dependency instanceof ModuleDependency ? "${dependency.group}:${dependency.name}" : 'a file'
+                used << "$kind $name".toString()
+            }
+        }
+    }
+    (used - approvedBuildCode).sort().collect { "build code not approved: $it (config/build-code.txt)".toString() }
+}
+
+// ---------------------------------------------------------------- test overlap
+// A hint for the review of new tests, not a gate (scripts/lang/test_overlap.py): the tests run once more, and for
+// each JUnit test the probes it ran are recorded. The listener lives outside src/ and only this task loads it.
+def overlapClasses = layout.buildDirectory.dir('overlap/classes')
+dependencies { testImplementation "org.jacoco:org.jacoco.core:${jacoco.toolVersion}" }
+tasks.register('compileTestOverlap', JavaCompile) {
+    source = fileTree('scripts/lang/overlap') { include '**/*.java' }
+    classpath = sourceSets.test.runtimeClasspath
+    destinationDirectory = overlapClasses
+    options.errorprone.enabled = false
+}
+tasks.register('testOverlap', Test) {
+    description = 'Records which production code each test runs, for scripts/lang/test_overlap.py.'
+    dependsOn 'compileTestOverlap'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = files(overlapClasses, 'scripts/lang/overlap/resources') + sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    systemProperty 'overlap.output', layout.buildDirectory.file('overlap/tests.tsv').get().asFile.path
+    systemProperty 'overlap.classes', sourceSets.main.java.destinationDirectory.get().asFile.path
+    outputs.upToDateWhen { false }
 }
 
 // ---------------------------------------------------------------- gate integrity
@@ -278,8 +320,9 @@ def gateProblems = {
     if (pit.mutationThreshold.getOrElse(0) < minimumMutationScore) problems << "pitest.mutationThreshold is below $minimumMutationScore"
     if (pit.targetClasses.getOrElse([] as Set) != pitTargets) problems << "pitest.targetClasses is not $pitTargets"
     if (pit.targetTests.getOrElse([] as Set) != pitTests) problems << "pitest.targetTests is not $pitTests"
-    // PIT counts a timed-out mutant as killed: no lower timeouts, no other engine, no skipped tests.
-    if (pit.timeoutFactor.isPresent() || pit.timeoutConstInMillis.isPresent() || pit.mutationEngine.isPresent() ||
+    // PIT counts a timed-out mutant as killed: only the set timeout, no other engine, no skipped tests.
+    if (pit.timeoutFactor.isPresent() || pit.timeoutConstInMillis.getOrNull() != mutationTimeoutMillis ||
+            pit.mutationEngine.isPresent() ||
             pit.maxSurviving.isPresent() || pit.skipFailingTests.getOrElse(false) ||
             pit.includedGroups.getOrElse([] as Set) || pit.excludedGroups.getOrElse([] as Set) ||
             pit.includedTestMethods.getOrElse([] as Set) || pit.pluginConfiguration.getOrElse([:])) {
@@ -290,6 +333,7 @@ def gateProblems = {
             pit.mutators.getOrElse([] as Set) || pit.features.getOrElse([])) {
         problems << 'pitest excludes code or tests, or changes the default mutators or features'
     }
+    problems.addAll(buildCodeProblems())
     problems
 }
 def failIfWeakened = { List problems ->

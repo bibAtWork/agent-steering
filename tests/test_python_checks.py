@@ -93,6 +93,8 @@ class MutationScore(unittest.TestCase):
 
     def test_the_architecture_tests_do_not_kill_mutants(self):
         self.assertIn("--ignore=tests/architecture", mutation.config_text(["src/a"], "python"))
+        self.assertIn("timeout = 600.0", mutation.config_text(["src/a"], "python"))
+        self.assertIn("timeout = 90.0", mutation.config_text(["src/a"], "python", 90))
 
 
 class Suppressions(unittest.TestCase):

@@ -7,6 +7,7 @@ attributes:
     scenarios:
       - id: QA-R2
         title: Payment provider times out
+        characteristics: [Reliability / Fault tolerance]
         source: payment provider
         stimulus: does not respond
         artifact: order placement (PlaceOrder)
@@ -14,4 +15,5 @@ attributes:
         response: the order is accepted as payment pending
         response_measure: within {payment.pending.max.seconds} s
         gherkin: true
+        not_monitored: the sample project is not deployed
         fitness_functions: [FF-FUN-ACCEPTANCE]

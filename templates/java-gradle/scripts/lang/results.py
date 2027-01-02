@@ -179,6 +179,9 @@ def main():
     outcomes = task_outcomes(log)
     scope = os.environ.get("PITEST_SCOPE", "all")
     for check, tasks in TASK_CHECKS.items():
+        if check == "FF-MNT-MUTATION" and scope == "off":
+            record(check, "skipped mutation testing is off (mutation.run in quality/thresholds.properties)")
+            continue
         if check == "FF-MNT-MUTATION" and scope == "none":
             record(check, "pass no production class changed since the session base (CI mutates every class)")
             continue
@@ -186,6 +189,14 @@ def main():
         if check == "FF-MNT-MUTATION" and scope == "changed":
             result += " (changed classes only; CI mutates every class)"
         record(check, result)
+
+    unapproved = sorted(set(re.findall(r"build code not approved: (.+?) \(config", log)))
+    if unapproved:
+        record("FF-SEC-INSTALL", f"fail not approved in config/build-code.txt: {'; '.join(unapproved[:5])}")
+    elif outcomes.get("qualityGateSelfCheck") != "":
+        record("FF-SEC-INSTALL", "fail the gate self-check, which checks the build code, did not pass")
+    else:
+        record("FF-SEC-INSTALL", "pass every build plugin and annotation processor is approved")
 
     test_outcome = outcomes.get("test")
     if test_outcome is None or test_outcome in ("SKIPPED", "NO-SOURCE"):

@@ -15,7 +15,11 @@ python3 scripts/lang/suppressions.py || exit 1
 pit_args=()
 export PITEST_SCOPE=all
 base=${VERIFY_BASE:-$(git merge-base HEAD '@{upstream}' 2>/dev/null || git merge-base HEAD origin/HEAD 2>/dev/null || true)}
-if [ -z "${CI:-}" ] && [ -n "$base" ]; then
+if [ "$(sed -n 's/^mutation\.run=//p' quality/thresholds.properties | tail -n 1)" != on ]; then
+  # Off unless the project turns it on: one run over a grown code base takes hours.
+  PITEST_SCOPE=off
+  gates=("${gates[@]/pitest}")
+elif [ -z "${CI:-}" ] && [ -n "$base" ]; then
   changed=$({ git diff --name-only "$base" -- src/main/java; git ls-files --others --exclude-standard -- src/main/java; } |
     sort -u | while IFS= read -r file; do
       case "$file" in *.java) [ -f "$file" ] && printf '%s\n' "$file" ;; esac

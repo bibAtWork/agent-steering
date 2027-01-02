@@ -1,7 +1,6 @@
 # The gate tools. Human-only. After a change, regenerate the pinned list:
 #   uv pip compile --universal --python-version 3.12 config/tools/requirements.in -o config/tools/requirements.txt
 bandit
-cosmic-ray
 coverage
 grimp
 import-linter

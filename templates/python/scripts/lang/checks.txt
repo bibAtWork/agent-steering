@@ -8,4 +8,5 @@ FF-FUN-ACCEPTANCE   verify  pytest-bdd scenarios in tests/features
 FF-MNT-MUTATION     verify  uses=mutation.score.minimum cosmic-ray mutation testing of the tests
 FF-REL-NULLNESS     verify  mypy strict with the pydantic plugin on src and tests
 FF-SEC-SAST         verify  uses=sast.min.confidence bandit on production code
-FF-SEC-CODEQL       ci      uses=codeql.min.security.severity CodeQL code scanning; the codeql job in .github/workflows/verify.yml fails on alerts at or above the severity
+FF-SEC-OPENGREP     ci      uses=opengrep.min.severity,sast.min.confidence Opengrep data-flow analysis of own code; the opengrep job in .github/workflows/verify.yml runs scripts/quality/opengrep_gate.py
+FF-SEC-INSTALL      verify  uses=install.build.scripts uv installs ready-built packages only (no dependency code at install time)

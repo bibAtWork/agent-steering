@@ -83,15 +83,15 @@ class CatalogueTest(InstalledRepo):
 
     def test_starter_registers_the_phase_3_checks(self):  # G4-G6: every new check serves a QA
         used = {check for a in self.catalogue["attributes"] for s in a["scenarios"] for check in s["fitness_functions"]}
-        self.assertTrue({"FF-MNT-MUTATION", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-SEC-CODEQL"} <= used)
+        self.assertTrue({"FF-MNT-MUTATION", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-SEC-OPENGREP"} <= used)
         self.assertEqual(used, set(self.checks()))
 
     def test_ci_only_check_is_shown_but_not_required_locally(self):
         self.results()
-        (self.repo / "build/verify/results/FF-SEC-CODEQL").unlink(missing_ok=True)
+        (self.repo / "build/verify/results/FF-SEC-OPENGREP").unlink(missing_ok=True)
         result = self.cli("report")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("FF-SEC-CODEQL: runs in CI only", result.stdout)
+        self.assertIn("FF-SEC-OPENGREP: runs in CI only", result.stdout)
 
     def test_scenario_with_unknown_check_fails(self):
         self.scenario("QA-S1")["fitness_functions"] = ["FF-DOES-NOT-EXIST"]
@@ -200,10 +200,68 @@ class CatalogueTest(InstalledRepo):
     def add_reliability_scenario(self):
         self.attribute("REL")["scenarios"].append({
             "id": "QA-R2", "title": "Payment provider times out", "source": "payment provider",
+            "characteristics": ["Reliability / Fault tolerance"],
             "stimulus": "does not respond", "artifact": "order placement", "environment": "normal operation",
             "response": "the order is accepted as payment pending",
             "response_measure": "within {payment.pending.max.seconds} s",
-            "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"]})
+            "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"],
+            "monitored_by": ["orders_payment_pending_total"]})
+
+    # ------------------------------------------------------------ ISO/IEC 25010:2023 characteristics
+
+    def test_scenario_without_a_characteristic_fails(self):
+        for value in (None, [], "Security"):
+            self.catalogue = yaml.safe_load(self.saved)
+            self.scenario("QA-S1")["characteristics"] = value
+            self.save()
+            self.assertFails(self.cli("check"), "QA-S1", "at least one ISO/IEC 25010:2023 characteristic")
+
+    def test_unknown_characteristic_fails(self):
+        for value, fragment in ((["Speed"], "'Speed' is not an ISO/IEC 25010:2023 characteristic"),
+                                (["Usability"], "'Usability' is not"),
+                                (["Security / Speed"], "'Speed' is not a sub-characteristic of Security"),
+                                (["Security", "Reliability / Confidentiality"], "not a sub-characteristic")):
+            self.scenario("QA-S1")["characteristics"] = value
+            self.save()
+            self.assertFails(self.cli("check"), "QA-S1", fragment)
+
+    # ------------------------------------------------------------ watched in production
+
+    def test_a_runtime_scenario_says_how_production_watches_it(self):
+        self.feature("payment.feature", PAYMENT_FEATURE)
+        self.set_threshold("payment.pending.max.seconds", "2")
+        for changes, fragment in (({"monitored_by": None}, "or why there are none"),
+                                  ({"monitored_by": []}, "list of metric names"),
+                                  ({"monitored_by": ["two words"]}, "list of metric names"),
+                                  ({"not_monitored": "x"}, "not both"),
+                                  ({"monitored_by": None, "not_monitored": " "}, "needs a reason")):
+            self.catalogue = yaml.safe_load(self.saved)
+            self.add_reliability_scenario()
+            scenario = self.scenario("QA-R2")
+            scenario.update(changes)
+            self.save()
+            self.assertFails(self.cli("check"), "QA-R2", fragment)
+
+    # ------------------------------------------------------------ trade-offs
+
+    def test_a_complete_trade_off_passes_and_none_is_fine(self):
+        self.scenario("QA-S1")["tradeoffs"] = [{"favours": "Security", "over": "Flexibility / Adaptability",
+                                                "because": "a reason"}]
+        self.save()
+        result = self.cli("check")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_incomplete_or_unknown_trade_offs_fail(self):
+        good = {"favours": "Security", "over": "Reliability", "because": "a reason"}
+        for value, fragment in (([], "leave it out"), ("faster", "leave it out"),
+                                ([{"favours": "Security", "over": "Reliability"}], "needs favours, over, because"),
+                                ([dict(good, because=" ")], "needs favours, over, because"),
+                                ([dict(good, extra=1)], "needs favours, over, because"),
+                                ([dict(good, over="Speed")], "'Speed' is not"),
+                                ([dict(good, over="Security")], "over another one")):
+            self.scenario("QA-S1")["tradeoffs"] = value
+            self.save()
+            self.assertFails(self.cli("check"), "QA-S1", fragment)
 
     # ------------------------------------------------------------ proposed
 
@@ -226,13 +284,13 @@ class CatalogueTest(InstalledRepo):
         text = self.thresholds_file.read_text()
         for line in ("security.trivy.severity=CRITICAL,HIGH", "coverage.line.minimum=0.70",
                      "mutation.score.minimum=70", "sast.min.confidence=MEDIUM",
-                     "codeql.min.security.severity=7.0"):
+                     "opengrep.min.severity=WARNING"):
             self.assertIn(line, text)
         self.assertNotIn("OPEN DECISION", text)
 
     def test_projects_may_tighten_harness_thresholds(self):
         for key, value in (("coverage.line.minimum", "0.90"), ("mutation.score.minimum", "85"),
-                           ("codeql.min.security.severity", "4.0"), ("sast.min.confidence", "LOW"),
+                           ("opengrep.min.severity", "INFO"), ("sast.min.confidence", "LOW"),
                            ("security.trivy.severity", "CRITICAL,HIGH,MEDIUM")):
             self.thresholds_file.write_text(self.saved_thresholds)
             self.set_threshold(key, value)
@@ -242,7 +300,7 @@ class CatalogueTest(InstalledRepo):
     def test_projects_may_not_loosen_harness_thresholds(self):
         for key, value, fragment in (("coverage.line.minimum", "0.69", "below the harness minimum 0.70"),
                                      ("mutation.score.minimum", "50", "below the harness minimum 70"),
-                                     ("codeql.min.security.severity", "9.0", "above the harness maximum 7.0"),
+                                     ("opengrep.min.severity", "ERROR", "must be one of INFO,WARNING"),
                                      ("sast.min.confidence", "HIGH", "must be one of LOW,MEDIUM"),
                                      ("security.trivy.severity", "CRITICAL", "must include CRITICAL,HIGH"),
                                      ("coverage.line.minimum", "high", "is not a number")):
@@ -273,7 +331,7 @@ class CatalogueTest(InstalledRepo):
         self.set_threshold("payment.pending.max.seconds", "2")
         result = self.cli("check")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertNotIn("PLACEHOLDER", result.stderr)
+        self.assertNotIn("payment.pending.max.seconds", result.stderr)
 
     def test_policy_files_are_human_only(self):
         for policy in ("scripts/quality/policy.txt", "scripts/lang/policy.txt"):

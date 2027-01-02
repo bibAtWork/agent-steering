@@ -79,23 +79,36 @@ def quality_goals():
     return "\n".join(rows) + "\n"
 
 
+def production(scenario):
+    """How a scenario is watched where it runs: its metrics, why not, or nothing to watch."""
+    if scenario.get("monitored_by"):
+        return ", ".join(scenario["monitored_by"])
+    return f"not monitored: {scenario['not_monitored']}" if scenario.get("not_monitored") else "-"
+
+
 def quality_requirements():
     thresholds = catalogue.load_thresholds()
     resolve = lambda text: catalogue.PLACEHOLDER.sub(lambda m: thresholds.get(m.group(1), m.group(0)), str(text))
     parts = []
     for attribute in by_priority():
         parts += [f"### {attribute.get('priority')}. {attribute.get('name')}", "",
-                  "| ID | Scenario | Stimulus | Response | Response measure | Verified by |",
-                  "|---|---|---|---|---|---|"]
+                  "| ID | Scenario | ISO/IEC 25010:2023 | Stimulus | Response | Response measure | Verified by | In production |",
+                  "|---|---|---|---|---|---|---|---|"]
         for scenario in attribute.get("scenarios") or []:
             checks = list(scenario.get("fitness_functions") or [])
             if scenario.get("gherkin"):
                 checks.append(f"Gherkin @{scenario.get('id')}")
-            parts.append(f"| {cell(scenario.get('id'))} | {cell(scenario.get('title', ''))} | "
+            characteristics = cell(", ".join(scenario.get("characteristics") or []))
+            parts.append(f"| {cell(scenario.get('id'))} | {cell(scenario.get('title', ''))} | {characteristics} | "
                          f"{cell(scenario.get('source', ''))} {cell(scenario.get('stimulus', ''))} | "
                          f"{cell(scenario.get('response', ''))} | {cell(resolve(scenario.get('response_measure')))} | "
-                         f"{', '.join(checks)} |")
+                         f"{', '.join(checks)} | {cell(production(scenario))} |")
         parts.append("")
+        tradeoffs = [f"- {cell(scenario.get('id'))}: favours {cell(entry['favours'])} over {cell(entry['over'])}: "
+                     f"{cell(entry['because'])}"
+                     for scenario in attribute.get("scenarios") or [] for entry in scenario.get("tradeoffs") or []]
+        if tradeoffs:
+            parts += ["Trade-offs:", "", *tradeoffs, ""]
     return "\n".join(parts).rstrip("\n") + "\n"
 
 
