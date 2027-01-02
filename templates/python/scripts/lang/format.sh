@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export UV_PROJECT_ENVIRONMENT="$PWD/build/venv" UV_PYTHON_DOWNLOADS=never PYTHONDONTWRITEBYTECODE=1
 # The same rule as verify: install ready-built packages only, unless the project allows builds.
-grep -qs '^install.build.scripts=allowed$' quality/thresholds.properties || export UV_NO_BUILD=1
+[ "$(sed -n 's/^install\.build\.scripts=//p' quality/thresholds.properties 2>/dev/null | tail -n 1)" = allowed ] ||
+  export UV_NO_BUILD=1
 files=()
 for file in "$@"; do
   case "$file" in
