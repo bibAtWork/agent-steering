@@ -25,6 +25,9 @@
 - Set `SKIP_SECURITY` or any `TRIVY_*` variable. They are human-only.
 - Approve your own scenario: removing or changing the `@proposed` tag is the architect's approval. With AI-DLC, the person's approval at the stage gate that proposed it counts (the plugin's rules say how).
 
+## Review before you finish
+- New tests: for each test you added, name the failure only it would catch. Check them against the existing tests for overlap (the language's helper is named in `docs/language.md`). Merge or drop a new test that adds nothing; changing or removing an existing test needs approval.
+
 ## Done means
 `./scripts/verify.sh` passes (it prints a summary per quality attribute), `docs/architecture/arc42.md` is still true (update it when the architecture changed, not for every change), and you state what you changed, which `@proposed` scenarios and `PLACEHOLDER` thresholds need the architect's decision, which in-code suppressions you added (with their reasons), and what you did not verify.
 

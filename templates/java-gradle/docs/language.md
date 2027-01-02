@@ -12,3 +12,4 @@
 - Checks and their ids: `scripts/lang/checks.txt`; results come from `scripts/lang/results.py`.
 - Tools: JDK 21, Python 3 with PyYAML, and Trivy (the release pinned in `.github/workflows/verify.yml`). Trivy reads only `quality/trivyignore.yaml` and `quality/trivy-secret.yaml`, never configuration files in the project root.
 - Supported layout: one Gradle project with the `main` and `test` source sets (JPMS `module-info.java` included). Extra source sets (`java-test-fixtures`, `integrationTest`) and multi-module builds fail the gate self-check until `gradle/quality.gradle` covers them.
+- Test overlap: no helper for Java; review new tests by what they assert.

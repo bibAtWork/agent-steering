@@ -18,3 +18,9 @@ Design first: a change to structure (new package, port, adapter, external system
 
 Bug fix: start with a failing regression test.
 Throwaway spike: allowed without tests if you label it and discard it.
+
+## Review new tests for overlap
+Before finishing, go through the tests you added:
+1. Say what would go wrong without each one: a behaviour, a boundary or a failure no other test checks.
+2. Look for tests and scenarios that already check it; `docs/language.md` names a helper that lists tests running the same lines. Same lines is a hint, not proof: compare what they assert.
+3. Merge or drop a new test that adds nothing. Propose, and wait for approval, before changing or removing an existing one.
