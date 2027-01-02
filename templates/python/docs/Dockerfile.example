@@ -1,0 +1,22 @@
+# For a deployable service: copy to Dockerfile and replace `example`. CI then builds the image on every change and
+# publish.yml publishes it on version tags. linux/amd64 only; the base image is pinned to one exact build.
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build
+
+# No dependency runs code at install time (only ready-built wheels), and everything is compiled here.
+ENV UV_PYTHON_DOWNLOADS=never UV_NO_BUILD=1
+WORKDIR /app
+RUN pip install --no-cache-dir --only-binary=:all: uv==0.14.0
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project --compile-bytecode
+
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+
+ENV PYTHONPATH=/app/src PATH=/app/.venv/bin:$PATH
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
+COPY src/ /app/src/
+# The server's file system should be read-only: what is not compiled here is compiled again by every process.
+RUN python -m compileall -q /app/src
+
+USER 10001:10001
+ENTRYPOINT ["python", "-m", "example"]

@@ -45,6 +45,9 @@ jobs:
             python3 tests/annotate.py sample-python "$RUNNER_TEMP/sample.log"; exit 1; }
       - name: Opengrep finds the planted weakness and passes the sample
         run: python3 "$RUNNER_TEMP/sample/project/scripts/quality/opengrep_gate.py"
+      - name: The Dockerfile example builds for the sample
+        run: docker build --file docs/Dockerfile.example --tag sample:ci .
+        working-directory: ${{ runner.temp }}/sample/project
 
   sample-java-gradle:
     runs-on: ubuntu-latest

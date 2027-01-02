@@ -40,3 +40,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: python3 scripts/quality/opengrep_gate.py
+
+  # For a deployable service: with a Dockerfile, the image is built on every change and, if the developer wrote
+  # scripts/smoke-image.sh, started the way the server starts it.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build the container image
+        if: hashFiles('Dockerfile') != ''
+        run: docker build --tag app:ci .
+      - name: Start it as the server does
+        if: hashFiles('Dockerfile') != '' && hashFiles('scripts/smoke-image.sh') != ''
+        run: ./scripts/smoke-image.sh app:ci
