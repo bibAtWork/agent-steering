@@ -134,7 +134,11 @@ def main():
     planted = (SETTINGS.parent / "opengrep-canary.txt").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as scratch:
         (Path(scratch) / settings["canary"]).write_text(planted, encoding="utf-8")
-        if not blocking(scan(tool, ruleset, [settings["canary"]], Path(scratch)), severity, confidence):
+        proof = scan(tool, ruleset, [settings["canary"]], Path(scratch))
+        if not blocking(proof, severity, confidence):
+            # What it did report tells whether rules, limits or the scanner are the cause.
+            for line in blocking(proof, "INFO", "LOW") + [str(error)[:300] for error in proof["errors"]]:
+                print(line)
             print("FF-SEC-OPENGREP: fail, the planted weakness was not reported")
             return 1
     source = settings["sources"]

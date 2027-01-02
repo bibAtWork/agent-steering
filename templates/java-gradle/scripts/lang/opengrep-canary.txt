@@ -1,11 +1,13 @@
 import java.io.IOException;
+import java.lang.Runtime;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 public class Canary extends HttpServlet {
     private void run(String command) throws IOException {
-        Runtime.getRuntime().exec(command);
+        Runtime runtime = Runtime.getRuntime();
+        runtime.exec(command);
     }
 
     @Override
