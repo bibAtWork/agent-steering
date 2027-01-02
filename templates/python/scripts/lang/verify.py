@@ -3,7 +3,7 @@
 
 Every tool gets its configuration from a developer-only or architect-approvable file passed explicitly, so
 configuration in pyproject.toml or in other files an agent may edit is not read. Tool versions come from
-config/tools/requirements.txt, the project's own dependencies from uv.lock.
+config/tools/requirements.txt (the mutation tool from config/tools/mutation/), the project's own dependencies from uv.lock.
 """
 import configparser
 import json
@@ -75,9 +75,17 @@ def misplaced_code(files, package):
     return problems
 
 
-def run(command, env=None):
-    """Runs a gate tool inside the locked project environment plus the pinned tools; returns its exit code."""
-    wrapped = ["uv", "run", "--quiet", "--locked", "--with-requirements", "config/tools/requirements.txt", "--"]
+def run(command, env=None, mutation=False):
+    """Runs a gate tool inside the locked project environment plus the pinned tools; returns its exit code.
+
+    With mutation, the mutation tool is added. It needs a package built from source, so builds are allowed for
+    that one call; the project's own dependencies were installed without builds before.
+    """
+    wrapped = ["uv", "run", "--quiet", "--locked", "--with-requirements", "config/tools/requirements.txt"]
+    if mutation:
+        wrapped += ["--with-requirements", "config/tools/mutation/requirements.txt"]
+        env = {key: value for key, value in (env or os.environ).items() if key != "UV_NO_BUILD"}
+    wrapped.append("--")
     sys.stdout.flush()
     return subprocess.call(wrapped + command, cwd=ROOT, env=env)
 
@@ -265,7 +273,7 @@ def main():
         record("FF-MNT-MUTATION", "pass no production file changed since the session base (CI mutates all)")
     else:
         mutation = run(["python", "scripts/lang/mutation.py", limits["mutation.score.minimum"],
-                        limits["mutation.timeout.seconds"], *(modules or [f"src/{package}"])], env)
+                        limits["mutation.timeout.seconds"], *(modules or [f"src/{package}"])], env, mutation=True)
         scope = "" if modules is None else " (changed files only; CI mutates every file)"
         record("FF-MNT-MUTATION",
                ("pass" if mutation == 0 else "fail see the mutation output above") + scope)

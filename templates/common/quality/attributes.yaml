@@ -38,7 +38,9 @@ attributes:
         artifact: developer machines, CI runners and images
         environment: any installation of dependencies
         response: only ready-built packages are installed; one that needs building is rejected
-        response_measure: 0 dependencies built or run at install time
+        response_measure: >-
+          0 dependencies built or run at install time (mutation testing, when on, builds one package its tool
+          needs)
         fitness_functions: [FF-SEC-INSTALL]
         tradeoffs:
           - favours: Security / Integrity
