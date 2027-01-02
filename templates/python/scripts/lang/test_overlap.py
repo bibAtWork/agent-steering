@@ -17,6 +17,9 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "lang"))
+sys.path.insert(0, str(ROOT / "scripts" / "quality"))
+
+import overlap  # noqa: E402
 
 WORK = ROOT / "build" / "overlap"
 DEFINITION = re.compile(r"^\s*(?:async\s+)?def (test_\w+)\s*\(")
@@ -44,26 +47,6 @@ def test_of(context):
     """The (file stem, test name) a coverage context stands for, for example tests.unit.test_a.test_b."""
     parts = context.split(".")
     return (parts[-2], parts[-1]) if len(parts) > 1 else ("", parts[-1])
-
-
-def overlaps(lines, new):
-    """For each new test: the other tests that run all of its lines.
-
-    Args:
-        lines: By (file stem, test name), the set of (file, line) the test ran.
-        new: The tests added by the change.
-
-    Returns:
-        By new test, a sorted list of the tests covering it; None for a test that ran no line.
-    """
-    result = {}
-    for test in sorted(new):
-        ran = lines.get(test)
-        if not ran:
-            result[test] = None
-            continue
-        result[test] = sorted(other for other, theirs in lines.items() if other != test and ran <= theirs)
-    return result
 
 
 def git(*arguments):
@@ -98,14 +81,8 @@ def report(base):
     if not new:
         print("no test added since", base)
         return 0
-    for (stem, name), others in overlaps(lines_by_test(WORK / "data"), new).items():
-        if others is None:
-            print(f"{stem}.{name}: runs no line of src/ (or is not measured per test)")
-        elif others:
-            print(f"{stem}.{name}: every line it runs is also covered by "
-                  f"{', '.join('.'.join(other) for other in others[:5])}")
-        else:
-            print(f"{stem}.{name}: runs lines no single other test runs")
+    for line in overlap.describe(overlap.overlaps(lines_by_test(WORK / "data"), new), "line"):
+        print(line)
     return 0
 
 

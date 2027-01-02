@@ -52,6 +52,15 @@ git -c user.name=ci -c user.email=ci@example.invalid commit -qm "sample: install
 
 echo "== verify"
 ./scripts/verify.sh
+echo "== a duplicated test is reported by the overlap helper"
+tests=src/test/java/com/example/domain/model
+sed 's/OrderTest/OrderAgainTest/' "$tests/OrderTest.java" >"$tests/OrderAgainTest.java"
+python3 scripts/lang/test_overlap.py HEAD >"$work/overlap.log" 2>&1 || { cat "$work/overlap.log" >&2; exit 1; }
+grep -q 'OrderAgainTest\..*also covered by.*OrderTest\.' "$work/overlap.log" || {
+  cat "$work/overlap.log" >&2; echo "NOT REPORTED: a duplicated test" >&2; exit 1; }
+rm "$tests/OrderAgainTest.java"
+echo "reported: a duplicated test"
+
 echo "== the gate protects itself: each weakened build.gradle must fail"
 cp build.gradle "$work/build.gradle.orig"
 while IFS= read -r weakening; do

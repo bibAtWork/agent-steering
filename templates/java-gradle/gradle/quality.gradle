@@ -175,6 +175,28 @@ def buildCodeProblems = {
     (used - approvedBuildCode).sort().collect { "build code not approved: $it (config/build-code.txt)".toString() }
 }
 
+// ---------------------------------------------------------------- test overlap
+// A hint for the review of new tests, not a gate (scripts/lang/test_overlap.py): the tests run once more, and for
+// each JUnit test the probes it ran are recorded. The listener lives outside src/ and only this task loads it.
+def overlapClasses = layout.buildDirectory.dir('overlap/classes')
+dependencies { testImplementation "org.jacoco:org.jacoco.core:${jacoco.toolVersion}" }
+tasks.register('compileTestOverlap', JavaCompile) {
+    source = fileTree('scripts/lang/overlap') { include '**/*.java' }
+    classpath = sourceSets.test.runtimeClasspath
+    destinationDirectory = overlapClasses
+    options.errorprone.enabled = false
+}
+tasks.register('testOverlap', Test) {
+    description = 'Records which production code each test runs, for scripts/lang/test_overlap.py.'
+    dependsOn 'compileTestOverlap'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = files(overlapClasses, 'scripts/lang/overlap/resources') + sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    systemProperty 'overlap.output', layout.buildDirectory.file('overlap/tests.tsv').get().asFile.path
+    systemProperty 'overlap.classes', sourceSets.main.java.destinationDirectory.get().asFile.path
+    outputs.upToDateWhen { false }
+}
+
 // ---------------------------------------------------------------- gate integrity
 // scripts/lang/verify.sh runs this task; it does not exist if build.gradle stops applying this file.
 def gateTasks = ['compileJava', 'formatCheck', 'checkstyleMain', 'checkstyleTest', 'test',

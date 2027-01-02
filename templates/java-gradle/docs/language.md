@@ -12,5 +12,5 @@
 - Checks and their ids: `scripts/lang/checks.txt`; results come from `scripts/lang/results.py`.
 - Tools: JDK 21, Python 3 with PyYAML, and Trivy (the release pinned in `.github/workflows/verify.yml`). Trivy reads only `quality/trivyignore.yaml` and `quality/trivy-secret.yaml`, never configuration files in the project root.
 - Supported layout: one Gradle project with the `main` and `test` source sets (JPMS `module-info.java` included). Extra source sets (`java-test-fixtures`, `integrationTest`) and multi-module builds fail the gate self-check until `gradle/quality.gradle` covers them.
-- Test overlap: no helper for Java; review new tests by what they assert.
+- Test overlap: `python3 scripts/lang/test_overlap.py` lists, for each JUnit test added since the base branch, the tests that run all of its branches (Gradle task `testOverlap`, which runs the tests once). A hint for the review, not a gate.
 - Deployable services: copy `docs/Dockerfile.example` to `Dockerfile` and apply the `application` plugin. The `image` job builds it on every change (and runs `scripts/smoke-image.sh app:ci` if present); a version tag on the default branch publishes it (`.github/workflows/publish.yml`). Test against the versions of backing services (database, broker) that production runs; add a job for a second version when tests and production differ.
