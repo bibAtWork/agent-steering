@@ -15,7 +15,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: '3.12' }
-      - run: python3 -m pip install pyyaml==6.0.3 uv==0.14.0
+      - run: python3 -m pip install --only-binary=:all: pyyaml==6.0.3 uv==0.14.0
       - name: Install Trivy (pinned release, checksum-verified)
         env:
           TRIVY_VERSION: 0.77.0

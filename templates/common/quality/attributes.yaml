@@ -28,6 +28,20 @@ attributes:
         response: the change is rejected
         response_measure: 0 secrets found by the secret scanner
         fitness_functions: [FF-SEC-SECRETS]
+      - id: QA-S6
+        title: Installing dependencies runs none of their code
+        characteristics: [Security / Integrity]
+        source: a dependency, or an attacker who published a version of it
+        stimulus: ships a script that runs while it is installed
+        artifact: developer machines, CI runners and images
+        environment: any installation of dependencies
+        response: only ready-built packages are installed; one that needs building is rejected
+        response_measure: 0 dependencies built or run at install time
+        fitness_functions: [FF-SEC-INSTALL]
+        tradeoffs:
+          - favours: Security / Integrity
+            over: Flexibility / Adaptability
+            because: a dependency that ships only source cannot be used unless the project allows builds
       - id: QA-S2
         title: No known vulnerable dependencies or misconfigurations
         characteristics: [Security / Resistance]

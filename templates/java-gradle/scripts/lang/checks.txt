@@ -9,3 +9,4 @@ FF-MNT-MUTATION     verify  uses=mutation.score.minimum PIT mutation testing of 
 FF-REL-NULLNESS     verify  Error Prone with NullAway on production code (compileJava)
 FF-SEC-SAST         verify  uses=sast.min.confidence SpotBugs with FindSecBugs on production code (spotbugsMain)
 FF-SEC-OPENGREP     ci      uses=opengrep.min.severity,sast.min.confidence Opengrep data-flow analysis of own code; the opengrep job in .github/workflows/verify.yml runs scripts/quality/opengrep_gate.py
+FF-SEC-INSTALL      verify  reports skipped: Gradle does not run code of a library when it resolves it; build plugins do run code and are not checked

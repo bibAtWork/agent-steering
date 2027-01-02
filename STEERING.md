@@ -267,6 +267,15 @@ logic works.
   validation rejections) without logging the secret, credential, or PII
   involved in them (see §8's Observability guidance).
 
+**Installing a dependency must not run its code.** Install scripts are a common way into developer machines and
+build runners.
+
+- Python: install ready-built wheels only (`UV_NO_BUILD=1`, `pip install --only-binary=:all:`).
+- Node: `ignore-scripts=true` (and `allowBuilds`-style exceptions only by review).
+- Where a tool cannot forbid it (build plugins), pin exact versions, verify checksums and add few.
+- An exception is a recorded decision, not a default. This narrows one way in; code of a dependency still runs
+  when the program and its tests run, so pinning, scanning and reviewing dependencies stay necessary.
+
 ## 6. Design patterns (GoF) — apply only to a problem that already exists
 
 Patterns give a responsibility a clean, well-known seam to live behind.

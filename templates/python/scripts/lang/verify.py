@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts", "quality"))
 RESULTS = os.path.join(ROOT, "build", "verify", "results")
 GHERKIN = os.path.join(ROOT, "build", "verify", "gherkin.json")
 TEST_RESULTS = os.path.join(ROOT, "build", "test-results")
-TOOL_CHECKS = ("FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-MNT-ARCHITECTURE",
+TOOL_CHECKS = ("FF-SEC-INSTALL", "FF-MNT-FORMAT", "FF-MNT-STYLE", "FF-REL-NULLNESS", "FF-SEC-SAST", "FF-MNT-ARCHITECTURE",
                "FF-FUN-TESTS", "FF-FUN-ACCEPTANCE", "FF-MNT-COVERAGE", "FF-MNT-MUTATION")
 # Folders that hold no project code. Everything else that is Python must be where the gates look.
 NOT_PROJECT_CODE = {".git", "build", ".venv", "scripts", ".claude", ".kiro", ".aidlc-plugins", "aidlc"}
@@ -87,7 +87,17 @@ def environment():
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", UV_PYTHON_DOWNLOADS="never", COVERAGE_CORE="sysmon",
                UV_PROJECT_ENVIRONMENT=os.path.join(ROOT, "build", "venv"))
     env["PYTHONPATH"] = os.pathsep.join([os.path.join(ROOT, "src"), LANG])
+    # Only ready-built wheels: a source package would run its own code while it is installed.
+    if not builds_allowed():
+        env["UV_NO_BUILD"] = "1"
     return env
+
+
+def builds_allowed():
+    try:
+        return thresholds().get("install.build.scripts") == "allowed"
+    except OSError:
+        return False
 
 
 def fail_all(reason):
@@ -213,7 +223,8 @@ def main():
         fail_all("uv is not installed (see docs/language.md)")
         return 1
     if run(["python", "-c", ""], env) != 0:
-        fail_all("the environment cannot be built: is uv.lock up to date (uv lock)?")
+        fail_all("the environment cannot be built: is uv.lock up to date (uv lock)? Does a dependency ship only "
+                 "source (install.build.scripts)?")
         return 1
     package = root_package()
     problems = misplaced_code(python_files(ROOT), package)
@@ -225,6 +236,8 @@ def main():
         return 1
 
     limits = thresholds()
+    record("FF-SEC-INSTALL", "skipped builds are allowed (install.build.scripts)" if builds_allowed()
+           else "pass no dependency was built while installing")
     targets = [d for d in ("src", "tests") if os.path.isdir(os.path.join(ROOT, d))]
     ruff = ["ruff", "--config", "config/ruff.toml"]
     for check, command, failure in (

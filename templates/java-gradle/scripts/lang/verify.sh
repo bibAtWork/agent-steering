@@ -5,6 +5,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build/verify/results
+echo 'skipped Gradle runs no library code when resolving; build plugins do and are not checked' \
+  >build/verify/results/FF-SEC-INSTALL
 gates=(compileJava formatCheck checkstyleMain checkstyleTest test jacocoTestCoverageVerification spotbugsMain pitest)
 # In-code suppressions (Checkstyle, Error Prone/NullAway, SpotBugs) are allowed only with a written reason;
 # disabling a whole check stays forbidden (gate self-check). See scripts/lang/suppressions.py.
