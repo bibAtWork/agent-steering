@@ -8,6 +8,8 @@
 - Language rules and locations are in `docs/language.md`. Formatter and linter decide style.
 - Every quality goal is a scenario that names one or more ISO/IEC 25010:2023 characteristics (`characteristics`).
 - Quality attributes, their priority, scenarios and checks: `quality/attributes.yaml`. A lower priority number wins a trade-off and overrides the cohesion/coupling tiebreaker in STEERING.md.
+- A value an operator may need to change (limit, timeout, schedule, address, list) is a validated setting, not a constant.
+- Try a change that reads or works out data against a snapshot of real data before calling it done; never query a live source from a test. Say in your summary when no snapshot exists.
 - Behaviour changes are test-first (skill `bdd-tdd`). Approved feature files are the specification: never change them; propose new ones tagged `@proposed`.
 - Design before code: the architecture is documented in `docs/architecture/arc42.md` (arc42) with diagrams as code (PlantUML or Mermaid) in `docs/architecture/diagrams/`. Changes to modules, layers, dependencies, interfaces or runtime flows: skill `architecture-as-code`.
 - Adding or changing a quality check or threshold: skill `fitness-functions`. Harness-wide thresholds are decided; project-specific ones only the project's architect decides.

@@ -228,6 +228,12 @@ the top.
 - Avoid `null` returns/params where callers would have to guard; prefer
   empty collections, `Optional`/`Maybe`, or explicit sentinel objects.
 
+**Configure, do not hard-code.** A value that someone running the software may need to change without a new
+release is a setting: limits, timeouts, schedules, batch sizes, addresses, the list of things processed. Give it a
+validated default, reject unknown keys and out-of-range values at start-up, and keep secrets out of the settings
+file. This is not a licence for speculative options (YAGNI, §1): make configurable what has a value that can
+differ between runs or installations, not what could be imagined to vary.
+
 ## 5. Security by design
 
 Security is a cross-cutting responsibility, not a feature bolted on
@@ -501,6 +507,16 @@ stay green throughout.
   move a check that takes hours into a scheduled job rather than into every change.
 - Never buy speed by checking less without saying so: record it as a trade-off in the quality catalogue.
 
+**Test with a snapshot of real data.** Made-up data only holds the cases its author thought of: wrong units,
+unexpected spellings, gaps.
+
+- Take a snapshot of real data once, and test against that copy. Tests never query a live source: they would be
+  slow, change between runs and load someone else's system.
+- Keep the fast tests on small made-up data; run the snapshot as an acceptance step before merging a change that
+  reads or works out data.
+- Keep the snapshot outside the repository when it is personal, confidential or not yours to pass on, and record
+  when and how it was taken so it can be renewed.
+
 ## 10. Infrastructure and Infrastructure-as-Code (IaC)
 
 For infrastructure/platform work — Terraform, CloudFormation, Kubernetes
@@ -646,6 +662,10 @@ originals:
       hiding an unclear or accumulating responsibility?
 - [ ] Am I adding any abstraction, parameter, or configuration option that
       isn't needed by a concrete requirement (YAGNI, §1)?
+- [ ] Is a value that an operator may need to change a validated setting, not a
+      constant (§4)?
+- [ ] Has a change that reads or works out data been tried against a snapshot of
+      real data, without querying a live source (§9)?
 - [ ] Would changing this module's internals require changes elsewhere
       outside its interface (coupling check)?
 - [ ] If this changes a public interface, is it additive, or properly
