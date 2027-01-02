@@ -7,3 +7,4 @@ FF-SEC-GUARDRAILS   verify  Developer-only files unchanged or changed in signed 
 FF-SEC-AIDLC        verify  AI-DLC gate approvals are a person's; AI-DLC follows the harness (scripts/agent-hooks/aidlc_gates.py)
 FF-SEC-GUARDRAILS-CI ci     Pull request commits that change developer-only files are signed by a code owner (.github/workflows/guardrails.yml)
 FF-MNT-ARCH-DOCS    verify  arc42 document complete and current; diagrams as PlantUML/Mermaid code (scripts/architecture/arc42.py)
+FF-MNT-VERIFY-TIME  verify  uses=verify.duration.max.seconds the time of the whole run of scripts/verify.sh

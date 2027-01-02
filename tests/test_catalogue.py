@@ -313,7 +313,7 @@ class CatalogueTest(InstalledRepo):
         self.set_threshold("payment.pending.max.seconds", "2")
         result = self.cli("check")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertNotIn("PLACEHOLDER", result.stderr)
+        self.assertNotIn("payment.pending.max.seconds", result.stderr)
 
     def test_policy_files_are_human_only(self):
         for policy in ("scripts/quality/policy.txt", "scripts/lang/policy.txt"):

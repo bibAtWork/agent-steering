@@ -83,7 +83,8 @@ def run(command, env=None):
 
 
 def environment():
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", UV_PYTHON_DOWNLOADS="never",
+    # sys.monitoring measures line coverage with almost no overhead (Python 3.12 and later).
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", UV_PYTHON_DOWNLOADS="never", COVERAGE_CORE="sysmon",
                UV_PROJECT_ENVIRONMENT=os.path.join(ROOT, "build", "venv"))
     env["PYTHONPATH"] = os.pathsep.join([os.path.join(ROOT, "src"), LANG])
     return env

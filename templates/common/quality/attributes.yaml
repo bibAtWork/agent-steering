@@ -178,6 +178,16 @@ attributes:
         response: the arc42 document and its diagrams-as-code sources describe it; other changes need no documentation update
         response_measure: 0 missing sections in the architecture document, 0 diagrams or top-level building blocks without a valid PlantUML or Mermaid source
         fitness_functions: [FF-MNT-ARCH-DOCS]
+      - id: QA-M6
+        title: Verification stays fast enough to run on every change
+        characteristics: [Maintainability / Testability]
+        source: developer or agent
+        stimulus: runs ./scripts/verify.sh
+        artifact: the checks and tests
+        environment: any change, locally and in CI
+        response: a run that takes too long is rejected
+        response_measure: a run takes at most {verify.duration.max.seconds} s
+        fitness_functions: [FF-MNT-VERIFY-TIME]
       # Design-time scenario about the product (modifiability), verified by an architecture rule:
       #  - id: QA-M9
       #    title: A new payment provider is an adapter

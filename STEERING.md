@@ -490,6 +490,17 @@ write a failing regression test first. During a pure refactor (§7), don't
 add or change test *behavior* coverage — tests should already exist and
 stay green throughout.
 
+**Keep verification fast.** A check that takes long is run rarely and late.
+
+- Give verification a time budget and treat exceeding it as a defect.
+- Measure where the time goes before optimising it.
+- Prepare an expensive fixture (a server, a database, a large data set) once per run and give each test a cheap
+  copy, rather than building it again.
+- Do not wait in tests: inject clocks, pauses and rate limits.
+- Use the cheapest tool setting that gives the same verdict (a lighter coverage measurement, for example), and
+  move a check that takes hours into a scheduled job rather than into every change.
+- Never buy speed by checking less without saying so: record it as a trade-off in the quality catalogue.
+
 ## 10. Infrastructure and Infrastructure-as-Code (IaC)
 
 For infrastructure/platform work — Terraform, CloudFormation, Kubernetes
