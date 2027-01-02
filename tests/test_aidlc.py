@@ -34,7 +34,7 @@ SCENARIO = {"id": "QA-R9", "title": "Orders stay pending while the provider is d
             "source": "payment provider", "stimulus": "does not respond", "artifact": "order service",
             "environment": "normal operation", "response": "the order is payment pending",
             "response_measure": "within {payment.pending.max.seconds} s", "fitness_functions": ["FF-FUN-ACCEPTANCE"],
-            "gherkin": True}
+            "gherkin": True, "monitored_by": ["orders_payment_pending_total"]}
 PAST = 1_700_000_000  # 2023-11-14: files are older than the approvals below unless a test says otherwise
 
 

@@ -7,6 +7,8 @@
 # Every scenario names the ISO/IEC 25010:2023 characteristics it addresses (`characteristics`), one or more,
 # each as 'Characteristic' or 'Characteristic / Sub-characteristic'.
 # `tradeoffs` (optional) records where a goal costs another quality: a list of {favours, over, because}.
+# A runtime scenario (gherkin: true) also says how production watches it: `monitored_by` (metric names the
+# application exposes) or `not_monitored` (why not). scripts/quality/signals.py checks a running application.
 # Scenario = SEI quality attribute scenario: source, stimulus, artifact, environment, response,
 # response_measure. {key} in a response measure is read from quality/thresholds.properties.
 # gherkin: true = the scenario is also written as Gherkin, tagged with its id (e.g. @QA-R1), in the features
@@ -96,6 +98,7 @@ attributes:
       #  - id: QA-S9
       #    title: Repeated failed logins lock the account
       #    characteristics: [Security / Resistance]
+      #    monitored_by: [login_failures_total]
       #    source: an attacker
       #    stimulus: tries wrong passwords for one account
       #    artifact: login
@@ -125,6 +128,10 @@ attributes:
       #  - id: QA-R2
       #    title: Payment provider times out
       #    characteristics: [Reliability / Fault tolerance]
+      #    monitored_by: [orders_payment_pending_total]
+      #    tradeoffs:
+      #      - {favours: Reliability / Availability, over: Functional suitability,
+      #         because: the order is accepted before the payment is known}
       #    source: payment provider
       #    stimulus: does not respond
       #    artifact: order placement

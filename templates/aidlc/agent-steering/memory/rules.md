@@ -58,6 +58,7 @@ rules below hold in every plan; the Stop hook and CI run `./scripts/verify.sh` w
         environment: ...
         response: ...
         characteristics: [Reliability / Fault tolerance]
+        monitored_by: [orders_payment_pending_total]
         response_measure: within {payment.pending.max.seconds} s
         fitness_functions: [FF-FUN-ACCEPTANCE]
         gherkin: true

@@ -50,6 +50,7 @@ SCENARIO_PARTS = ("source", "stimulus", "artifact", "environment", "response", "
 SCENARIO_ID = re.compile(r"^QA-[A-Z][A-Z0-9]*$")
 QA_TAG = re.compile(r"^@(QA-[A-Z][A-Z0-9]*)$")
 PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.-]+)\}")
+METRIC_NAME = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*$")
 ZERO = re.compile(r"(?<![\w.{])0(?![\w.}])")
 SCENARIO_KEYWORDS = ("Scenario:", "Scenario Outline:", "Scenario Template:", "Example:")
 
@@ -325,6 +326,24 @@ def validate_tradeoffs(scenario_id, tradeoffs):
     return errors
 
 
+def validate_monitoring(scenario_id, scenario):
+    """A runtime goal (a Gherkin scenario) says how production watches it, or why it does not."""
+    signals, reason = scenario.get("monitored_by"), scenario.get("not_monitored")
+    if signals is None and reason is None:
+        if not scenario.get("gherkin"):
+            return []
+        return [f"{scenario_id}: a runtime scenario names the metrics that watch it in production (monitored_by), "
+                "or why there are none (not_monitored)"]
+    if signals is not None and reason is not None:
+        return [f"{scenario_id}: give monitored_by or not_monitored, not both"]
+    if reason is not None:
+        return [] if str(reason).strip() else [f"{scenario_id}: not_monitored needs a reason"]
+    if not isinstance(signals, list) or not signals or not all(
+            isinstance(name, str) and METRIC_NAME.match(name) for name in signals):
+        return [f"{scenario_id}: monitored_by is a list of metric names, for example [http_requests_total]"]
+    return []
+
+
 def validate_scenario(scenario, registry, thresholds, seen, referenced):
     errors = []
     scenario_id = scenario.get("id", "?")
@@ -338,6 +357,7 @@ def validate_scenario(scenario, registry, thresholds, seen, referenced):
             errors.append(f"{scenario_id}: missing scenario part '{part}'")
     errors += validate_characteristics(scenario_id, scenario.get("characteristics"))
     errors += validate_tradeoffs(scenario_id, scenario.get("tradeoffs"))
+    errors += validate_monitoring(scenario_id, scenario)
     measure = str(scenario.get("response_measure") or "")
     placeholders = PLACEHOLDER.findall(measure)
     for key in placeholders:

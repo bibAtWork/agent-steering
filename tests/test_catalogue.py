@@ -204,7 +204,8 @@ class CatalogueTest(InstalledRepo):
             "stimulus": "does not respond", "artifact": "order placement", "environment": "normal operation",
             "response": "the order is accepted as payment pending",
             "response_measure": "within {payment.pending.max.seconds} s",
-            "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"]})
+            "gherkin": True, "fitness_functions": ["FF-FUN-ACCEPTANCE"],
+            "monitored_by": ["orders_payment_pending_total"]})
 
     # ------------------------------------------------------------ ISO/IEC 25010:2023 characteristics
 
@@ -223,6 +224,23 @@ class CatalogueTest(InstalledRepo):
             self.scenario("QA-S1")["characteristics"] = value
             self.save()
             self.assertFails(self.cli("check"), "QA-S1", fragment)
+
+    # ------------------------------------------------------------ watched in production
+
+    def test_a_runtime_scenario_says_how_production_watches_it(self):
+        self.feature("payment.feature", PAYMENT_FEATURE)
+        self.set_threshold("payment.pending.max.seconds", "2")
+        for changes, fragment in (({"monitored_by": None}, "or why there are none"),
+                                  ({"monitored_by": []}, "list of metric names"),
+                                  ({"monitored_by": ["two words"]}, "list of metric names"),
+                                  ({"not_monitored": "x"}, "not both"),
+                                  ({"monitored_by": None, "not_monitored": " "}, "needs a reason")):
+            self.catalogue = yaml.safe_load(self.saved)
+            self.add_reliability_scenario()
+            scenario = self.scenario("QA-R2")
+            scenario.update(changes)
+            self.save()
+            self.assertFails(self.cli("check"), "QA-R2", fragment)
 
     # ------------------------------------------------------------ trade-offs
 
