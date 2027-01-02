@@ -8,6 +8,7 @@
 - Language rules and locations are in `docs/language.md`. Formatter and linter decide style.
 - Every quality goal is a scenario that names one or more ISO/IEC 25010:2023 characteristics (`characteristics`).
 - Quality attributes, their priority, scenarios and checks: `quality/attributes.yaml`. A lower priority number wins a trade-off and overrides the cohesion/coupling tiebreaker in STEERING.md.
+- A deployed application offers health, structured logs, essential metrics (including one usage count per feature) and, across process boundaries, traces (STEERING.md section 8). Each runtime quality scenario names what watches it in production.
 - A value an operator may need to change (limit, timeout, schedule, address, list) is a validated setting, not a constant.
 - Try a change that reads or works out data against a snapshot of real data before calling it done; never query a live source from a test. Say in your summary when no snapshot exists.
 - Behaviour changes are test-first (skill `bdd-tdd`). Approved feature files are the specification: never change them; propose new ones tagged `@proposed`.

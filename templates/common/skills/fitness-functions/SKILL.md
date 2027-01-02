@@ -21,6 +21,8 @@ Most scenarios the architect steers the product with describe runtime behaviour,
 4. Runtime behaviour: set `gherkin: true`, list `FF-FUN-ACCEPTANCE`, and write a Gherkin scenario tagged with the id (`@QA-R2`) whose `Then` step states the threshold's value (or, in a Scenario Outline, a `Then` placeholder whose Examples state it). Verify fails if the catalogue and the feature disagree. Inject faults with fakes at the seams; every `Then` step must assert.
 5. Process or structure: name the check that verifies it; the check must use the threshold (`uses=` in the registry).
 
+In production: a runtime scenario (`gherkin: true`) names the metrics that watch it (`monitored_by`) or says why none do (`not_monitored`). The application emits them, an acceptance step or test asserts that it does, and `python3 scripts/quality/signals.py <metrics address>` checks the deployed application. Alerting on the response measure belongs to the deployment.
+
 Trade-offs: when reaching a goal costs another quality (speed for safety, simplicity for performance), record it in the scenario as `tradeoffs: [{favours, over, because}]`, and say so to the architect. Priorities decide which side wins by default.
 
 Example (catalogue, threshold, feature):

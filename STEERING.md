@@ -439,6 +439,21 @@ defines "legacy code" simply as code without tests.
 - Never log secrets, credentials, or PII (ties to §5's security
   guidance).
 
+**What every deployed application offers, and no more than it needs**
+
+- Health: one address that answers whether it can do its work (a check of what it depends on, not only that the
+  process runs), and an alert when it cannot or when a scheduled job did not run.
+- Logs: structured, one line per event, with an id that ties the events of one request or run together.
+- Metrics: request or run rate, errors, duration and saturation, and one usage count per feature, so that unused
+  and failing features are visible. Count uses, never people.
+- Traces: where a request crosses a process or network boundary. A single process gains little from them.
+- Quality goals in production: each runtime scenario names the metrics that watch it (`monitored_by`) or says why
+  there are none; alerts follow its response measure. Goals checked by the build (structure, style, coverage)
+  are not watched in production.
+- Learning cycle: after a release and at a fixed interval, compare the metrics with the scenarios and with what was
+  expected of each feature, and turn what differs into a change, an ADR or a removed feature. A signal nobody
+  looks at and no alert uses should be removed.
+
 ## 9. Testing: TDD and BDD
 
 **Scope: applies to software-development projects only.** It does not
