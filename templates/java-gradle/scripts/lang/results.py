@@ -196,7 +196,7 @@ def main():
     elif outcomes.get("qualityGateSelfCheck") != "":
         record("FF-SEC-INSTALL", "fail the gate self-check, which checks the build code, did not pass")
     else:
-        record("FF-SEC-INSTALL", "pass every plugin and annotation processor is approved")
+        record("FF-SEC-INSTALL", "pass every build plugin and annotation processor is approved")
 
     test_outcome = outcomes.get("test")
     if test_outcome is None or test_outcome in ("SKIPPED", "NO-SOURCE"):

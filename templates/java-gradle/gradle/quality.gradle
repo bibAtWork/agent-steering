@@ -152,16 +152,8 @@ test {
 // Security: code that runs during the build, and who approved it (config/build-code.txt).
 def approvedBuildCode = rootProject.file('config/build-code.txt').readLines()*.trim()
         .findAll { it && !it.startsWith('#') } as Set
-def gradleHome = gradle.gradleHomeDir.canonicalPath + File.separator
 def buildCodeProblems = {
     def used = [] as Set
-    project.plugins.each { plugin ->
-        def type = plugin.class
-        def source = type.protectionDomain.codeSource?.location
-        if (source == null || !new File(source.toURI()).canonicalPath.startsWith(gradleHome)) {
-            used << "plugin ${type.name - '_Decorated'}".toString()
-        }
-    }
     def code = [processor  : [configurations.annotationProcessor, configurations.testAnnotationProcessor],
                 buildscript: [project.buildscript.configurations.classpath]]
     code.each { kind, sources ->

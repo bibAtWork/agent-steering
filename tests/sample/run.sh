@@ -79,6 +79,18 @@ while IFS= read -r weakening; do
 done <"$template/example/weakened-gates.txt"
 cp "$work/build.gradle.orig" build.gradle
 
+echo "== a build plugin nobody approved must fail (FF-SEC-INSTALL)"
+cp config/build-code.txt "$work/build-code.orig"
+sed -i '/info\.solidsoft\.pitest/d' config/build-code.txt
+if ./gradlew -q qualityGateSelfCheck >"$work/build-code.log" 2>&1; then
+  echo "NOT DETECTED: unapproved build plugin" >&2
+  exit 1
+fi
+grep -q 'build code not approved: buildscript info.solidsoft.pitest' "$work/build-code.log" ||
+  { cat "$work/build-code.log" >&2; exit 1; }
+cp "$work/build-code.orig" config/build-code.txt
+echo "detected: unapproved build plugin"
+
 echo "== production code outside the base package must fail (round 3, #9)"
 mkdir -p src/main/java/org/other
 printf 'package org.other;\n\npublic class Outside {}\n' >src/main/java/org/other/Outside.java
