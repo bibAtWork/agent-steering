@@ -448,6 +448,12 @@ class AidlcPluginTest(unittest.TestCase):
         for word in ("express", "verify.sh", "@proposed", "docs/architecture"):
             self.assertIn(word, rules)
 
+    def test_rules_keep_a_piece_of_work_to_its_increment(self):
+        rules = " ".join((PLUGIN / "memory/rules.md").read_text().split())
+        self.assertIn("## Only the increment goes through AI-DLC", rules)
+        self.assertIn("start separate work", rules)
+        self.assertIn("list no earlier unit", rules)
+
     def test_workers_print_the_sensor_verdict(self):
         for worker in (PLUGIN / "tools").glob("aidlc-sensor-*.ts"):
             text = worker.read_text()
